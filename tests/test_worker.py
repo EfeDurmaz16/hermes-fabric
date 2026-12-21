@@ -14,7 +14,7 @@ class WorkerTests(unittest.TestCase):
         check = Mock(side_effect=[None, InterruptedError()])
         with self.assertRaises(InterruptedError):
             worker.run(Path("."), "edit", check, print)
-        call.assert_called_with(Path("."), "managed", "cancel", "j")
+        call.assert_any_call(Path("."), "managed", "cancel", "j")
 
     @patch.object(worker, "_call")
     def test_patch(self, call):
@@ -56,3 +56,31 @@ class WorkerTests(unittest.TestCase):
             row["input"] = None
             with self.assertRaises(ValueError):
                 worker._patch(root, {"alternatives": [row]}, "j")
+
+    @patch.object(worker, "_call")
+    def test_timeout(self, call):
+        call.side_effect = [
+            {"batch": "b", "jobs": ["j"]},
+            {},
+            {"outcomes": [{"job": "j", "state": "cancelled"}]},
+        ]
+        with self.assertRaises(TimeoutError):
+            worker.run(Path("."), "edit", Mock(), Mock(), timeout=0)
+        call.assert_any_call(Path("."), "managed", "cancel", "j")
+
+    @patch.object(worker, "_call")
+    def test_routed(self, call):
+        call.side_effect = [
+            {"batch": "b", "jobs": ["j"]},
+            {"outcomes": [{"job": "j", "state": "failed"}]},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "failed"):
+            worker.run(
+                Path("temp"),
+                "title",
+                Mock(),
+                Mock(),
+                overflow="a" * 64,
+                project=Path("repo"),
+            )
+        call.assert_any_call(Path("repo"), "run", "--approve", "a" * 64)

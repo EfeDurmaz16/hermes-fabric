@@ -83,35 +83,76 @@ def run(
     *,
     overflow=None,
     operation_key=None,
+    journal=None,
+    project=None,
+    timeout=1800,
 ) -> str:
     """Caller must authorize paid replay before supplying an overflow node."""
     args = ["run", "--goal", goal]
     if operation_key:
         args.extend(["--operation-key", operation_key])
+    target = workspace
     if overflow:
-        args.extend(
-            ["--capsule-auto", overflow, "--eligible-goal", "1", "--replay-safe"]
-        )
+        if project is None or not re.fullmatch("[0-9a-f]{64}", overflow):
+            raise ValueError("Expected a routed plan bound to a project")
+        args = ["run", "--approve", overflow]
+        target = project
     check()
-    submission = _call(workspace, *args)
-    batch = submission["batch"]
-    (job,) = submission["jobs"]
+    if journal is None:
+        submission = _call(target, *args)
+        batch = submission["batch"]
+        (job,) = submission["jobs"]
+    else:
+        batch, job = journal(lambda: _call(target, *args))
     previous = None
+    deadline = time.monotonic() + timeout
     try:
         while True:
             check()
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Fabric observation deadline reached")
             (outcome,) = _call(workspace, "ps", batch)["outcomes"]
             state = outcome["state"]
             if outcome["job"] != job:
                 raise ValueError("unexpected job")
-            if state != previous:
-                emit(f"Fabric {job} {state}")
-                previous = state
+            activity = (outcome.get("activity") or {}).get("state")
+            if activity not in (
+                "idle",
+                "running",
+                "waiting_for_model",
+                "generating",
+                "executing_tool",
+                "waiting_for_permission",
+                "waiting_for_input",
+                "waiting_for_auth",
+                "waiting_for_dependency",
+                "requires_action",
+            ):
+                activity = None
+            if (state, activity) != previous:
+                emit(f"Fabric {job} {state}" + (f" ({activity})" if activity else ""))
+                previous = (state, activity)
             if state in ("succeeded", "failed", "cancelled"):
                 break
             time.sleep(1)
-    except BaseException:
-        _call(workspace, "managed", "cancel", job)
+    except BaseException as error:
+        try:
+            _call(workspace, "managed", "cancel", job)
+            (final,) = _call(workspace, "ps", batch)["outcomes"]
+            if final["job"] != job or final["state"] not in (
+                "cancelled",
+                "failed",
+                "succeeded",
+            ):
+                error.add_note("Cancellation pending. Inspect the job before retry.")
+        except (
+            RuntimeError,
+            OSError,
+            ValueError,
+            KeyError,
+            subprocess.SubprocessError,
+        ):
+            error.add_note("Cancellation unconfirmed. Inspect the job before retry.")
         raise
     if state != "succeeded":
         raise RuntimeError(f"Fabric job {state}")
