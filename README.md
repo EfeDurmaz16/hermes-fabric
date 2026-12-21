@@ -4,6 +4,8 @@ Run one approved Hermes Kanban card on Fabric and get a patch for review. Early 
 
 [Connect E2B and Daytona once](docs/automatic.md) to try automatic overflow with `hermes fabric "$CARD" --auto --file calc.py`. Preview and approve each card. This experimental path requires a running host, prepared guest bundle and a single tracked text file.
 
+Use [`hermes fabric --workers`](docs/central-board.md) on the board host to see active cards and assigned runners.
+
 ## Try without a model
 
 For a new machine, follow the [isolated install guide](docs/install.md) tested with the Hermes v1.0.8 Git tag.

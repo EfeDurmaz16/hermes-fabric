@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 from . import board, worker
@@ -13,6 +14,11 @@ from .workspace import Workspace
 
 
 def configure(parser):
+    parser.add_argument(
+        "--workers",
+        action="store_true",
+        help="Show active Fabric claims on this board as JSON",
+    )
     parser.add_argument(
         "--auto",
         action="store_true",
@@ -47,6 +53,46 @@ def main(args):
     from hermes_cli.kanban_db_connect import connect_closing
 
     root = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    if getattr(args, "workers", False):
+        if args.card or args.approve or args.auto or args.connect_providers:
+            raise SystemExit("Use --workers separately from dispatch and setup")
+        now = int(time.time())
+        rows = []
+        with connect_closing(kb.kanban_db_path(board=args.fabric_board)) as conn:
+            conn.execute("BEGIN")
+            for task in kb.list_tasks(conn, assignee="fabric", status="running"):
+                if (
+                    not (task.claim_lock or "").startswith("fabric:")
+                    or task.current_run_id is None
+                ):
+                    continue
+                event = next(
+                    (
+                        e
+                        for e in reversed(kb.list_events(conn, task.id))
+                        if e.run_id == task.current_run_id and e.kind == "fabric_worker"
+                    ),
+                    None,
+                )
+                data = event.payload if event else {}
+                rows.append(
+                    dict(
+                        card=task.id,
+                        title=task.title,
+                        run=task.current_run_id,
+                        lane="fabric",
+                        job=data.get("job"),
+                        attempt=data.get("attempt"),
+                        runner=data.get("runner"),
+                        state=data.get("state", "pending"),
+                        lease_valid=(task.claim_expires or 0) > now,
+                        supervisor_heartbeat_age_s=max(0, now - task.last_heartbeat_at)
+                        if task.last_heartbeat_at
+                        else None,
+                    )
+                )
+        print(json.dumps(rows))
+        return
     if args.connect_providers:
         from .provider_config import save
 
@@ -193,6 +239,7 @@ def main(args):
                     if read_parent(reader) != inherited:
                         raise RuntimeError("Parent changed during execution")
 
+        check.report = getattr(verify_claim, "report", None)
         key = digest
 
         state = root / "fabric-results" / key
@@ -235,6 +282,7 @@ def main(args):
                     goal,
                     check,
                     lambda line: print(line, flush=True),
+                    report_assignment=check.report,
                     overflow=routed,
                     project=repo,
                     replay_safe=args.replay_safe,

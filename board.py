@@ -1,5 +1,6 @@
 """Explicit, single card dispatch for Hermes Kanban."""
 
+import re
 import threading
 import time
 import uuid
@@ -30,22 +31,65 @@ def run_card(task_id, execute, *, board=None):
         stop = threading.Event()
         lost = threading.Event()
 
-        def check():
+        def require_claim(reader):
             if lost.is_set() or stop.is_set():
                 raise ClaimLost(task_id)
+            current = kb.get_task(reader, task_id)
+            if not (
+                current
+                and current.status == "running"
+                and current.assignee == "fabric"
+                and current.claim_lock == lock
+                and current.current_run_id == run
+                and (current.claim_expires or 0) > time.time()
+                and not kb.unsatisfied_parents(reader, task_id)
+            ):
+                lost.set()
+                raise ClaimLost(task_id)
+
+        def check():
             with connect_closing(path) as reader:
-                current = kb.get_task(reader, task_id)
-                if not (
-                    current
-                    and current.status == "running"
-                    and current.assignee == "fabric"
-                    and current.claim_lock == lock
-                    and current.current_run_id == run
-                    and (current.claim_expires or 0) > time.time()
-                    and not kb.unsatisfied_parents(reader, task_id)
-                ):
-                    lost.set()
-                    raise ClaimLost(task_id)
+                require_claim(reader)
+
+        previous = None
+
+        def report(job, attempt, runner, state):
+            """Record only assignment transitions, never logs or claim tokens."""
+            nonlocal previous
+            fields = (job, attempt, runner, state)
+            if fields == previous:
+                return
+            if (
+                not job
+                or not state
+                or any(
+                    value is not None
+                    and (
+                        not isinstance(value, str)
+                        or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value)
+                    )
+                    for value in fields
+                )
+            ):
+                raise ValueError("Invalid worker assignment")
+            with kb.write_txn(conn):
+                require_claim(conn)
+                kb._append_event(
+                    conn,
+                    task_id,
+                    "fabric_worker",
+                    dict(
+                        job=job,
+                        attempt=attempt,
+                        runner=runner,
+                        state=state,
+                        lane="fabric",
+                    ),
+                    run_id=run,
+                )
+            previous = fields
+
+        check.report = report
 
         def heartbeat():
             try:

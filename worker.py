@@ -151,6 +151,7 @@ def run(
     check: Callable,
     emit: Callable,
     *,
+    report_assignment=None,
     overflow=None,
     operation_key=None,
     journal=None,
@@ -221,6 +222,31 @@ def run(
                     f"Fabric {job} first activity: {kind.replace('_', ' ')} at {elapsed} ms"
                 )
             if (attempt, state, activity) != previous:
+                if report_assignment:
+                    runner = observed.get("assigned_runner") or outcome.get(
+                        "assigned_runner"
+                    )
+                    if attempt and not runner:
+                        try:
+                            record = call(target, "managed", "status", job)["job"]
+                            if record["job"] == job:
+                                runner = next(
+                                    (
+                                        a.get("assigned_runner")
+                                        for a in record["attempts"]
+                                        if a["attempt"] == attempt
+                                    ),
+                                    None,
+                                )
+                        except (
+                            RuntimeError,
+                            KeyError,
+                            ValueError,
+                            TypeError,
+                            subprocess.TimeoutExpired,
+                        ):
+                            runner = None
+                    report_assignment(job, attempt, runner, state)
                 delay = 0.1
                 emit(f"Fabric {job} {state}" + (f" ({activity})" if activity else ""))
                 previous = (attempt, state, activity)

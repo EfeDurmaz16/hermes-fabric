@@ -44,6 +44,8 @@ case "$1" in
 while os.path.exists("__ROOT__/first") and not os.path.exists("__ROOT__/release"): time.sleep(0.1)'
     echo local > hello.txt
   else
+    "__PYTHON__" -c 'import os,time
+while not os.path.exists("__ROOT__/peer-release"): time.sleep(0.1)'
     echo peer > hello.txt
   fi
   echo '{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":0,"output_tokens":1}}'
@@ -161,9 +163,28 @@ esac
         assert "local  reachable  free slots: 0/1" in slots
         assert f"{worker['node']}  reachable  free slots: 1/1" in slots
         peer = start("Write peer to hello.txt")
+        deadline = time.monotonic() + 30
+        while True:
+            rows = json.loads(run("hermes", "fabric", "--workers"))
+            assigned = {
+                r["card"]: r["runner"]
+                for r in rows
+                if r["state"] == "running" and r["lease_valid"]
+            }
+            if assigned == {local[1]: authority["node"], peer[1]: worker["node"]}:
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError(rows)
+            time.sleep(0.25)
+        for row in rows:
+            assert row["attempt"] and row["job"] in (local[3], peer[3])
+            assert row["run"] == kb.get_task(conn, row["card"]).current_run_id
+        print("PASS two board claims match assigned runners", flush=True)
+        (root / "peer-release").touch()
         verify(peer, worker["node"], "peer")
         assert local[0].poll() is None
         os.kill(int((root / "pid").read_text()), 0)
         (root / "release").touch()
         verify(local, authority["node"], "local")
+        assert json.loads(run("hermes", "fabric", "--workers")) == []
         print("PASS peer finished while local slot occupied")
