@@ -58,6 +58,8 @@ esac
     (root / "codex").chmod(0o700)
     os.environ.clear()
     os.environ.update(
+        HERMES_DISABLE_LAZY_INSTALLS="1",
+        UV_OFFLINE="1",
         PATH=f"{tmp}:/usr/bin:/bin",
         HOME=str(home),
         HERMES_HOME=str(home),

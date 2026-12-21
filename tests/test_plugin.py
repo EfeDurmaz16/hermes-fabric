@@ -24,6 +24,8 @@ class PluginDiscovery(unittest.TestCase):
                 env={
                     "PATH": os.environ["PATH"],
                     "HERMES_HOME": directory,
+                    "HERMES_DISABLE_LAZY_INSTALLS": "1",
+                    "UV_OFFLINE": "1",
                     "HOME": directory,
                 },
                 capture_output=True,

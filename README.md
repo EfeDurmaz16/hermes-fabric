@@ -51,3 +51,21 @@ If the foreground process dies after submission, wait for Hermes to release the 
 The loss smoke test kills the supervisor with SIGKILL after the receipt is saved. It forces lease expiry in a disposable board, reclaims the card and checks that exactly one scripted execution produced the final patch. The daemon and executor survive. The overflow smoke test exercises real Fabric planning with a scripted planner, checks the routed preview and exits before submission.
 
 See [catalog readiness](docs/catalog.md) for installer limitations. The local profile install uses a reviewed checkout.
+
+## Worker discovery and replay
+
+Run `hermes fabric` to check paired nodes and estimated free slots. Unconfigured limits appear as unknown. Discovery makes no reservation. Fabric still chooses placement when you submit the job.
+
+For an isolated task that only edits local files, include `--replay-safe` in both preview and approval. This flag changes the approval digest. While the supervisor is connected it asks Fabric for a checkpoint about every five seconds. A request alone does not establish recovery. For a direct job with one unknown attempt, the plugin looks up the latest acknowledged snapshot for that exact attempt and requests one replacement using its job revision. A second eligible runner must be reachable. Capsule routes leave recovery decisions to Fabric.
+
+A replacement can repeat model calls and any work after the last cut. Do not enable replay for payments, deployments or other external writes. This saves workspace progress and does not guarantee a complete conversation transfer.
+
+```sh
+python scripts/worker_loss.py
+```
+
+The local test creates two paired daemon processes, disables placement on the authority until the other runner saves its edit, then kills that runner and checks the replacement against the acknowledged snapshot. The harness is scripted. No cloud accounts are used.
+
+One local run on Fabric 0.5.0 took 13.336 seconds from killing the runner to applying and reading the final patch. The clock includes loss detection, replacement, completion, board checks and patch replay. Both daemons ran on the same Mac. Earlier pilots exposed missing acknowledgement parsing, a shell child that interfered with checkpointing, an unreliable inherited PWD and background Hermes default plugin installs during cleanup. The scripts disable lazy installs in their temporary profiles. This is a functional check, not a cloud latency estimate.
+
+A separate run with independent worker home directories took 12.317 seconds. The Hermes card reached done, the old Fabric attempt was superseded and its replacement succeeded. Fabric still reported the underlying managed task as open. The plugin does not finalize that task. Neither test proves session migration or cloud failover.
