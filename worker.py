@@ -26,7 +26,9 @@ def _call(root, *args):
 
 
 def discover():
-    return _call(None, "doctor")
+    from .discovery import discover as peers
+
+    return peers(_call)
 
 
 def _patch(root, report, job):
@@ -86,6 +88,7 @@ def run(
     journal=None,
     project=None,
     timeout=1800,
+    replay_safe=False,
 ) -> str:
     """Caller must authorize paid replay before supplying an overflow node."""
     args = ["run", "--goal", goal]
@@ -106,6 +109,8 @@ def run(
         batch, job = journal(lambda: _call(target, *args))
     previous = None
     deadline = time.monotonic() + timeout
+    next_cut = time.monotonic() + 5
+    requested = False
     try:
         while True:
             check()
@@ -134,6 +139,58 @@ def run(
                 previous = (state, activity)
             if state in ("succeeded", "failed", "cancelled"):
                 break
+            if replay_safe and state == "running" and time.monotonic() >= next_cut:
+                check()
+                try:
+                    _call(workspace, "managed", "checkpoint", job)
+                except RuntimeError:
+                    emit("Checkpoint request declined. Waiting for a confirmed cut.")
+                next_cut = time.monotonic() + 5
+            if replay_safe and not overflow and state == "unknown" and not requested:
+                record = _call(workspace, "managed", "status", job)["job"]
+                attempts = record["attempts"]
+                if len(attempts) == 1 and attempts[0]["status"] == "unknown":
+                    old = attempts[0]
+                    report = _call(
+                        workspace, "inspect", job, "--attempt", old["attempt"]
+                    )
+                    (history,) = report["inspection"]["attempts"]
+                    if history["attempt"] != old["attempt"]:
+                        raise ValueError("Attempt history mismatch")
+                    latest = max(
+                        (
+                            e
+                            for e in report["inspection"].get("evidence", [])
+                            if e["kind"] == "checkpoint_ack"
+                            and e["attempt"] == old["attempt"]
+                        ),
+                        key=lambda e: e["seq"],
+                        default={},
+                    )
+                    cut = latest.get("ref")
+                    if not cut:
+                        raise RuntimeError(
+                            "No acknowledged checkpoint. Inspect before retry."
+                        )
+                    if old["attempt"] != outcome["attempt"] or record["job"] != job:
+                        raise ValueError("Attempt changed during recovery")
+                    check()
+                    _call(
+                        workspace,
+                        "managed",
+                        "recover",
+                        job,
+                        "--attempt",
+                        old["attempt"],
+                        "--expected-revision",
+                        str(record["revision"]),
+                        "--from",
+                        cut,
+                        "--operation-key",
+                        "resume-" + job,
+                    )
+                    requested = True
+                    emit("Requested recovery from the acknowledged workspace")
             time.sleep(1)
     except BaseException as error:
         try:

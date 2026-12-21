@@ -20,6 +20,11 @@ def configure(parser):
     parser.add_argument(
         "--overflow", metavar="NODE", help="Allow paid replay safe Capsule execution"
     )
+    parser.add_argument(
+        "--replay-safe",
+        action="store_true",
+        help="Allow one restart from an acknowledged workspace after worker loss",
+    )
     parser.add_argument("--fabric-plan")
     parser.add_argument("--fabric-model")
     parser.set_defaults(func=main)
@@ -30,7 +35,12 @@ def main(args):
     from hermes_cli.kanban_db_connect import connect_closing
 
     if not args.card:
-        print(worker.discover())
+        for item in worker.discover():
+            status = "reachable" if item["reachable"] else "unreachable"
+            slots = "unknown"
+            if item["capacity_known"]:
+                slots = f"{item['available_slots']}/{item['configured_slots']}"
+            print(f"{item['node']}  {status}  free slots: {slots}")
         return
     db = kb.kanban_db_path(board=args.fabric_board)
     repo = args.repo.resolve()
@@ -55,6 +65,8 @@ def main(args):
             os.environ.get("FABRIC_HOME"),
             str(Path.home()),
         ]
+        if args.replay_safe:
+            payload.append("replay-safe-v1")
         return goal, hashlib.sha256(json.dumps(payload).encode()).hexdigest()
 
     routed = None
@@ -80,6 +92,10 @@ def main(args):
         )
         goal, digest = describe(card, head)
     if not args.approve:
+        if args.replay_safe:
+            print(
+                "Allows checkpoint and replay. Only approve tasks without external effects."
+            )
         print("Files:", repr(args.file or "all tracked files"))
         print(f"{repo} @ {head}\n{goal!r}\nCapsule overflow: {args.overflow!r}")
         if routed:
@@ -117,6 +133,7 @@ def main(args):
                 lambda line: print(line, flush=True),
                 overflow=routed,
                 project=repo,
+                replay_safe=args.replay_safe,
                 operation_key=key,
                 journal=lambda submit: submit_once(state, key, submit),
             )

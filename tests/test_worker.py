@@ -84,3 +84,83 @@ class WorkerTests(unittest.TestCase):
                 project=Path("repo"),
             )
         call.assert_any_call(Path("repo"), "run", "--approve", "a" * 64)
+
+    @patch("worker.time.sleep")
+    @patch.object(worker, "_call")
+    def test_recover_from_exact_acknowledgement_once(self, call, sleep):
+        lost = {"outcomes": [{"job": "j", "state": "unknown", "attempt": "a"}]}
+        info = {
+            "job": {
+                "job": "j",
+                "revision": "9",
+                "attempts": [
+                    {"status": "unknown", "attempt": "a", "last_checkpoint": "cut"}
+                ],
+            }
+        }
+        call.side_effect = [
+            {"batch": "b", "jobs": ["j"]},
+            lost,
+            info,
+            {
+                "inspection": {
+                    **info["job"],
+                    "evidence": [
+                        dict(seq=3, kind="checkpoint", attempt="a", ref="unconfirmed"),
+                        dict(seq=2, kind="checkpoint_ack", attempt="a", ref="cut"),
+                        dict(seq=1, kind="checkpoint_ack", attempt="a", ref="older"),
+                    ],
+                }
+            },
+            {},
+            lost,
+            {"outcomes": [{"job": "j", "state": "failed"}]},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "job failed"):
+            worker.run(Path("."), "task", Mock(), Mock(), replay_safe=True)
+        call.assert_any_call(
+            Path("."),
+            "managed",
+            "recover",
+            "j",
+            "--attempt",
+            "a",
+            "--expected-revision",
+            "9",
+            "--from",
+            "cut",
+            "--operation-key",
+            "resume-j",
+        )
+        self.assertEqual(sum("recover" in c.args for c in call.call_args_list), 1)
+
+    @patch.object(worker, "_call")
+    def test_no_replay_without_acknowledged_cut(self, call):
+        attempt = {
+            "status": "unknown",
+            "attempt": "a",
+            "initial_checkpoint": "bootstrap",
+        }
+        call.side_effect = [
+            {"batch": "b", "jobs": ["j"]},
+            {"outcomes": [{"job": "j", "state": "unknown", "attempt": "a"}]},
+            {"job": {"job": "j", "revision": "9", "attempts": [attempt]}},
+            {"inspection": {"attempts": [attempt]}},
+            {},
+            {"outcomes": [{"job": "j", "state": "cancelled"}]},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "No acknowledged"):
+            worker.run(Path("."), "task", Mock(), Mock(), replay_safe=True)
+        self.assertFalse(any("recover" in c.args for c in call.call_args_list))
+
+    @patch("worker.time.sleep")
+    @patch.object(worker, "_call")
+    def test_default_no_recovery(self, call, sleep):
+        call.side_effect = [
+            {"batch": "b", "jobs": ["j"]},
+            {"outcomes": [{"job": "j", "state": "unknown", "attempt": "a"}]},
+            {"outcomes": [{"job": "j", "state": "failed"}]},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "job failed"):
+            worker.run(Path("."), "task", Mock(), Mock())
+        self.assertFalse(any("managed" in c.args for c in call.call_args_list))
