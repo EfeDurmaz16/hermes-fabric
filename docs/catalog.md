@@ -11,7 +11,7 @@ export HERMES_HOME="$(mktemp -d)"
 mkdir "$HERMES_HOME/plugins"
 plugin="$HERMES_HOME/plugins/fabric"
 git clone . "$plugin"
-git -C "$plugin" checkout --detach a42c8d9b8a5c912af0988c19c3bce707e23a217e
+git -C "$plugin" checkout --detach 4be557180c541ade348a6cf9f690784faa7d8071
 hermes plugins validate "$plugin"
 ```
 
@@ -30,7 +30,7 @@ The CLI displayed card, file, repo, board, approval and overflow options on Pyth
 name: fabric
 title: Hermes Fabric
 repo: https://github.com/EfeDurmaz16/hermes-fabric
-sha: "a42c8d9b8a5c912af0988c19c3bce707e23a217e"
+sha: "4be557180c541ade348a6cf9f690784faa7d8071"
 version: "0.1.0"
 description: >-
   Run an approved Kanban card through Fabric and return a patch for review.
@@ -40,7 +40,7 @@ description: >-
 maintainer: EfeDurmaz16
 tier: community
 category: tools
-docs_url: https://github.com/EfeDurmaz16/hermes-fabric#readme
+docs_url: https://github.com/EfeDurmaz16/hermes-fabric/tree/4be557180c541ade348a6cf9f690784faa7d8071#readme
 readme: true
 platforms: []
 capabilities:
@@ -59,5 +59,5 @@ The worker and model can receive the card title, body and files from HEAD. Omitt
 ## Before submission
 
 - Resolve private Kanban imports with a supported Hermes interface or ask maintainers for a public hook. Local validation warned about kanban_db and connect_closing in board.py, cli.py and scripts/smoke.py.
-- Review all 14 installer findings. The high finding at workspace.py line 23 matches a filename rejection pattern. The remaining findings concern the README clone command and subprocess calls. Leave scanner exceptions to maintainers.
-- Confirm anonymous clone access, test a released Hermes version before declaring a compatibility floor and rerun `hermes plugins validate /path/to/plugin --install-deps` at the submission pin. Catalog CI and maintainer approval are outstanding.
+- Review the 42 scanner findings reported by the Hermes v1.0.8 installer for this revision. The noninteractive installation was blocked. No override was used.
+- Anonymous clone, validation, CLI discovery, 35 tests and local smoke passed on the [released Hermes setup](install.md). Recheck dependency preparation online before submitting. Catalog CI and maintainer approval are outstanding.
