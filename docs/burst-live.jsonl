@@ -1,0 +1,16 @@
+{"event": "local  reachable  free slots: 0/1"}
+{"phase": "a", "input_tokens": 462, "output_tokens": 13, "ms": 57684}
+{"session": "6e1cda64-3d87-4b75-91c8-4f335428a10f", "messages": 2, "phase": "a", "ms": 59365}
+{"checkpoint": "749789fcf0c1b17054821b699a58ccc68013d6e5b24b7471882dce389e10db32", "ms": 60067}
+{"event": "local  reachable  free slots: 0/1"}
+{"card": "t_6478d82a", "job": "01MACZSEH50WRMEBNBCF3N8J5N"}
+{"event": "Acknowledged after edit 67233e79d07c0dac7ec7820e0623908e2ca94047b69e0d76d6a78ccb68d1d1b7"}
+{"name": "e2b", "deleted": true, "verified404": true, "ms": 66608}
+{"restoredMs": 7746}
+{"phase": "b", "input_tokens": 517, "output_tokens": 25, "ms": 85900}
+{"session": "6e1cda64-3d87-4b75-91c8-4f335428a10f", "messages": 4, "phase": "b", "ms": 87197}
+{"name": "daytona", "deleted": true, "verified404": true, "ms": 89021}
+{"passed": true, "fixture": false, "live": true, "sid": "6e1cda64-3d87-4b75-91c8-4f335428a10f", "ms": 89022}
+{"attempts": [{"attempt": "2YF63ZNVH0SG2063GRQJ9YQJVK", "task": "01MACZSEH5SFB9T9475Z80K7EF", "generation": "1", "status": "superseded", "assigned_runner": "fab1ki4pdwgngqa3ri5edfwusf3xmysocz55wlizwa2k7idtzwiozh6q", "initial_checkpoint": "45aa8942382f2176b2705c699c24ecfb0133771249ec8d53f0baee77add1cec4"}, {"attempt": "6TAC2GCGT7AAAPCJTDENBMGGAK", "task": "01MACZSEH5SFB9T9475Z80K7EF", "generation": "2", "status": "succeeded", "assigned_runner": "fab14k6fqgn2n6zxusx6bu5uyb6kryzfmcrqkedojsqrkqhjtycvpuvq", "initial_checkpoint": "67233e79d07c0dac7ec7820e0623908e2ca94047b69e0d76d6a78ccb68d1d1b7"}]}
+{"event": "PASS loss request to replay 24.24518270790577"}
+{"event": "PASS peer finished while local slot occupied"}

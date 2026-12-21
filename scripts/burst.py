@@ -1,5 +1,6 @@
 """Approved overflow with real Hermes and Fabric, scripted model and loopback actuator."""
 
+import argparse
 import json
 import os
 import shutil
@@ -17,6 +18,13 @@ def stop(process):
     process.wait()
 
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--handoff", choices=["fixture", "live"])
+options = parser.parse_args()
+pair = options.handoff
+if pair and not __debug__:
+    raise RuntimeError("Assertions required")
+
 with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     stack.callback(time.sleep, 0.5)
     root = Path(tmp)
@@ -29,6 +37,34 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     (home / "config.yaml").write_text("plugins:\n  enabled: [fabric]\n")
     for command in ["fabric", "hermes"]:
         (root / command).symlink_to(shutil.which(command))
+    if pair:
+        lane = Path(os.environ["LANE"]).resolve()
+        if (
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=lane).strip()
+            != b"71076b377d7abc25160b9263ec5ae5f3854fd110"
+        ):
+            raise ValueError("Expected Fabric 71076b3")
+        env = {k: os.environ[k] for k in ("HOME", "PATH", "CAPSULE_CORE", "LANE", "PY")}
+        if pair == "live":
+            for k in (
+                "PI_FREE_CONFIRMED",
+                "PI_PROVIDER_FILE",
+                "HERMES_BUNDLE",
+                "CAPSULE_PI_DIR",
+            ):
+                env[k] = os.environ[k]
+        env.update(HERMES_PAIR=pair)
+        bridge = subprocess.Popen(
+            ["node", Path(__file__).with_name("cloud-turn.mjs").resolve(), tmp],
+            cwd=lane,
+            env=env,
+        )
+
+        def cleanup():
+            (root / "abort").touch()
+            bridge.wait(timeout=120)
+
+        stack.callback(cleanup)
     harness = root / "codex"
     harness.write_text(
         """#!/bin/sh
@@ -53,8 +89,20 @@ case "$1" in
     mkdir "__ROOT__/first"
     echo $$ > "__ROOT__/pid"
     "__PYTHON__" -c 'import os,time
-while os.path.exists("__ROOT__/first") and not os.path.exists("__ROOT__/release"): time.sleep(0.1)'
+while os.path.exists("__ROOT__/first") and not os.path.exists("__ROOT__/abort") and not os.path.exists("__ROOT__/release"): time.sleep(0.1)'
     echo local > hello.txt
+  elif [ -f "__ROOT__/handoff" ]; then
+    if [ "$FABRIC_HOME" = "__ROOT__/worker" ]; then phase=a; else phase=b; fi
+    cp calc.py "__ROOT__/$phase.tmp"
+    mv "__ROOT__/$phase.tmp" "__ROOT__/$phase.in"
+    while [ ! -e "__ROOT__/$phase.out" ]; do [ -d "__ROOT__" ] || exit 1; sleep 0.1; done
+    cp "__ROOT__/$phase.out" calc.py
+    if [ "$phase" = a ]; then
+      touch "__ROOT__/edited"
+      exec "__PYTHON__" -c 'import os,time
+while os.path.isdir("__ROOT__") and not os.path.exists("__ROOT__/abort"): time.sleep(0.1)
+raise SystemExit(1)'
+    fi
   else
     echo peer > hello.txt
   fi
@@ -64,6 +112,13 @@ while os.path.exists("__ROOT__/first") and not os.path.exists("__ROOT__/release"
 esac
 """.replace("__ROOT__", tmp).replace("__PYTHON__", sys.executable)
     )
+    if pair:
+        (root / "handoff").touch()
+        harness.write_text(
+            harness.read_text().replace(
+                "Update hello.txt", "Fix add then implement twice using add"
+            )
+        )
     harness.chmod(0o700)
     stack.callback(os.environ.update, os.environ.copy())
     stack.callback(os.environ.clear)
@@ -103,6 +158,8 @@ esac
 
     run("git", "init", "-q")
     (repo / "hello.txt").write_text("hello\n")
+    if pair:
+        (repo / "calc.py").write_text("def add(a,b):\n    return a-b\n")
     run("git", "add", ".")
     run(
         "git",
@@ -116,19 +173,22 @@ esac
     )
     daemon, authority = node()
 
-    def pair(name):
+    def pair_node(name):
         directory = root / name
         isolated = root / (name + ".home")
         isolated.mkdir()
         remote = dict(os.environ, HOME=str(isolated), FABRIC_HOME=str(directory))
         process, peer = node(remote)
-        run("fabric", "node", "add", peer["node"], peer["listen"])
+        if name != "backup":
+            run("fabric", "node", "add", peer["node"], peer["listen"])
         run("fabric", "node", "add", authority["node"], env=remote)
         stop(process)
         return peer
 
-    worker = pair("worker")
-    spare = pair("spare")
+    worker = pair_node("worker")
+    spare = pair_node("spare")
+    if pair:
+        backup = pair_node("backup")
     stop(daemon)
     actuator = root / "actuator"
     actuator.write_text("""#!/bin/sh
@@ -144,11 +204,24 @@ kill -TERM "$pid"
 wait "$pid"
 touch "$FABRIC_HOME/stopped"
 """)
+    if pair:
+        actuator.write_text(
+            actuator.read_text().replace(
+                "cat >/dev/null",
+                """echo "$pid" > "$2/runner-pid"
+while [ -d "$2" ] && [ ! -f "$2/lost" ] && [ ! -f "$2/abort" ]; do sleep 0.1; done
+kill -KILL "$pid"
+wait "$pid" || true
+[ -f "$2/lost" ] || exit 1
+exit 42""",
+            )
+        )
     actuator.chmod(0o700)
     command = [str(actuator), worker["node"], tmp, worker["listen"]]
     pool = root / "authority/capsule-pool.toml"
     pool.write_text(f"""command = {json.dumps(command)}
-ttl_ms = 120000
+ttl_ms = {480000 if pair else 120000}
+verified_provider_stop = {str(bool(pair)).lower()}
 [routes]
 "{worker["node"]}" = "{spare["node"]}"
 [overflow]
@@ -160,6 +233,9 @@ disk_bytes = 4294967296
     pool.chmod(0o600)
     config = root / "authority" / "authority.toml"
     config.write_text(f'[runner_slots]\n"{authority["node"]}" = 1\n')
+    if pair:
+        with config.open("a") as out:
+            print(f'"{backup["node"]}" = 1', file=out)
     config.chmod(0o600)
     daemon, authority = node()
 
@@ -208,9 +284,10 @@ disk_bytes = 4294967296
         print(slots, flush=True)
         assert "local  reachable  free slots: 0/1" in slots
         scope = repo / ".git/fabric-scope.json"
-        scope.write_text(json.dumps({"goals": [["hello.txt"]]}))
+        name = "calc.py" if pair else "hello.txt"
+        scope.write_text(json.dumps({"goals": [[name]]}))
         scope.chmod(0o600)
-        title = "Update hello.txt"
+        title = "Fix add then implement twice using add" if pair else "Update hello.txt"
         plan = json.loads(
             run(
                 "fabric",
@@ -227,17 +304,109 @@ disk_bytes = 4294967296
         peer = start(
             title,
             "--file",
-            "hello.txt",
+            name,
             "--fabric-model",
             "planner-test",
             "--overflow",
             worker["node"],
+            "--replay-safe",
             "--fabric-plan",
             plan["digest"],
         )
-        verify(peer, worker["node"], "peer")
+        if pair:
+            process, card, state, job = peer
+            deadline = time.monotonic() + 300
+
+            def progress():
+                if (
+                    bridge.poll() is not None
+                    or process.poll() is not None
+                    or time.monotonic() > deadline
+                ):
+                    raise RuntimeError("Stopped before verified edit")
+                time.sleep(0.2)
+
+            def attempts():
+                return json.loads(run("fabric", "--json", "managed", "status", job))[
+                    "job"
+                ]["attempts"]
+
+            while not (root / "edited").exists():
+                progress()
+            remote = dict(
+                os.environ,
+                HOME=str(root / "backup.home"),
+                FABRIC_HOME=str(root / "backup"),
+            )
+            launch(
+                "fabric",
+                "serve",
+                "--listen",
+                backup["listen"],
+                "--wire",
+                "tcp-tls",
+                env=remote,
+            )
+            run("fabric", "node", "add", backup["node"], backup["listen"])
+            slots = run("hermes", "fabric")
+            print(slots, flush=True)
+            assert f"{backup['node']}  reachable  free slots: 1/1" in slots
+            print("card", card, "job", job, flush=True)
+            first = attempts()[0]
+            assert first["assigned_runner"] == worker["node"]
+
+            def cuts():
+                report = json.loads(
+                    run(
+                        "fabric",
+                        "--json",
+                        "inspect",
+                        job,
+                        "--attempt",
+                        first["attempt"],
+                    )
+                )
+                return [
+                    e["ref"]
+                    for e in report["inspection"]["evidence"]
+                    if e["kind"] == "checkpoint_ack"
+                    and e["attempt"] == first["attempt"]
+                ]
+
+            count = len(cuts())
+            while len(cuts()) <= count:
+                progress()
+            print("Acknowledged after edit", cuts()[-1], flush=True)
+            start_loss = time.monotonic()
+            (root / "inject").touch()
+            while not (root / "lost").exists():
+                progress()
+            print("Source gone", flush=True)
+            code = process.wait(timeout=180 if pair == "live" else 55)
+            print(attempts(), flush=True)
+            assert code == 0 and bridge.wait(timeout=30) == 0
+            old, new = attempts()
+            assert old["status"] == "superseded" and new["status"] == "succeeded"
+            assert (
+                new["assigned_runner"] == backup["node"]
+                and new["initial_checkpoint"] in cuts()[count:]
+            )
+            assert kb.get_task(conn, card).status == "done"
+            (patch,) = state.glob("*/result.patch")
+            run("git", "apply", str(patch))
+            assert (
+                (repo / "calc.py").read_text()
+                == "def add(a,b):\n    return a+b\ndef twice(x):\n    return add(x,x)\n"
+            )
+            run("git", "apply", "-R", str(patch))
+            print(
+                "PASS loss request to replay", time.monotonic() - start_loss, flush=True
+            )
+        else:
+            verify(peer, worker["node"], "peer")
         assert (root / "worker/requests").read_text().splitlines() == [peer[3]]
-        assert (root / "worker/stopped").exists()
+        if not pair:
+            assert (root / "worker/stopped").exists()
         assert local[0].poll() is None
         os.kill(int((root / "pid").read_text()), 0)
         (root / "release").touch()
