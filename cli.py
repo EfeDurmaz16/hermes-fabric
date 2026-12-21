@@ -36,9 +36,9 @@ def main(args):
     from hermes_cli import kanban_db as kb
     from hermes_cli.kanban_db_connect import connect_closing
 
-    worker.preflight()
+    call = worker.preflight()
     if not args.card:
-        for item in worker.discover():
+        for item in worker.discover(call):
             status = "reachable" if item["reachable"] else "unreachable"
             slots = "unknown"
             if item["capacity_known"]:
@@ -100,7 +100,7 @@ def main(args):
         from .overflow import preview
 
         routed = preview(
-            worker._call,
+            call,
             repo,
             goal,
             args.overflow,
@@ -162,6 +162,7 @@ def main(args):
                     raise RuntimeError("Source changed")
                 reserve_plan(state.parent, routed, key)
             patch = worker.run(
+                call,
                 work.path,
                 goal,
                 check,

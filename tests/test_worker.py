@@ -13,7 +13,7 @@ class WorkerTests(unittest.TestCase):
         call.return_value = {"batch": "b", "jobs": ["j"]}
         check = Mock(side_effect=[None, InterruptedError()])
         with self.assertRaises(InterruptedError):
-            worker.run(Path("."), "edit", check, print)
+            worker.run(call, Path("."), "edit", check, print)
         call.assert_any_call(Path("."), "managed", "cancel", "j")
 
     @patch.object(worker, "_call")
@@ -49,7 +49,7 @@ class WorkerTests(unittest.TestCase):
                 {"outcomes": [{"job": "j", "state": "succeeded"}]},
                 {"alternatives": [row]},
             ]
-            result = worker.run(root, "edit", Mock(), Mock(), operation_key="k")
+            result = worker.run(call, root, "edit", Mock(), Mock(), operation_key="k")
             self.assertNotIn("--capsule-auto", call.call_args_list[0].args)
             git("apply", "-", data=result.encode())
             self.assertEqual((root / "test.txt").read_text(), "one\nthree")
@@ -65,7 +65,7 @@ class WorkerTests(unittest.TestCase):
             {"outcomes": [{"job": "j", "state": "cancelled"}]},
         ]
         with self.assertRaises(TimeoutError):
-            worker.run(Path("."), "edit", Mock(), Mock(), timeout=0)
+            worker.run(call, Path("."), "edit", Mock(), Mock(), timeout=0)
         call.assert_any_call(Path("."), "managed", "cancel", "j")
 
     @patch.object(worker, "_call")
@@ -76,6 +76,7 @@ class WorkerTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(RuntimeError, "failed"):
             worker.run(
+                call,
                 Path("temp"),
                 "title",
                 Mock(),
@@ -117,7 +118,7 @@ class WorkerTests(unittest.TestCase):
             {"outcomes": [{"job": "j", "state": "failed"}]},
         ]
         with self.assertRaisesRegex(RuntimeError, "job failed"):
-            worker.run(Path("."), "task", Mock(), Mock(), replay_safe=True)
+            worker.run(call, Path("."), "task", Mock(), Mock(), replay_safe=True)
         call.assert_any_call(
             Path("."),
             "managed",
@@ -150,7 +151,7 @@ class WorkerTests(unittest.TestCase):
             {"outcomes": [{"job": "j", "state": "cancelled"}]},
         ]
         with self.assertRaisesRegex(RuntimeError, "No acknowledged"):
-            worker.run(Path("."), "task", Mock(), Mock(), replay_safe=True)
+            worker.run(call, Path("."), "task", Mock(), Mock(), replay_safe=True)
         self.assertFalse(any("recover" in c.args for c in call.call_args_list))
 
     @patch("worker.time.sleep")
@@ -162,7 +163,7 @@ class WorkerTests(unittest.TestCase):
             {"outcomes": [{"job": "j", "state": "failed"}]},
         ]
         with self.assertRaisesRegex(RuntimeError, "job failed"):
-            worker.run(Path("."), "task", Mock(), Mock())
+            worker.run(call, Path("."), "task", Mock(), Mock())
         self.assertFalse(any("managed" in c.args for c in call.call_args_list))
 
     @patch("worker.shutil.which", return_value="/bin/fabric")
@@ -173,6 +174,18 @@ class WorkerTests(unittest.TestCase):
             worker.preflight()
         version.return_value = b"0.5.0"
         worker.preflight()
+
+    @patch("worker.shutil.which", return_value="bin/fabric")
+    @patch("worker.subprocess.check_output", return_value=b"0.5.0")
+    @patch("worker.subprocess.run")
+    def test_preflight_binds_executable(self, run, version, which):
+        run.return_value = subprocess.CompletedProcess([], 0, b"{}")
+        call = worker.preflight()
+        with patch.dict("os.environ", {"FABRIC_BIN": "other"}):
+            call(Path("project"), "ps", "batch")
+        expected = str(Path("bin/fabric").resolve())
+        self.assertEqual(version.call_args.args[0][0], expected)
+        self.assertEqual(run.call_args.args[0][0], expected)
 
     @patch("worker.shutil.which", return_value=None)
     def test_missing_binary(self, which):
@@ -205,7 +218,7 @@ class WorkerTests(unittest.TestCase):
         ]
         lines = []
         with self.assertRaisesRegex(RuntimeError, "job failed"):
-            worker.run(Path("."), "task", Mock(), lines.append)
+            worker.run(call, Path("."), "task", Mock(), lines.append)
         self.assertEqual(
             lines.count("Fabric j first activity: tool started at 32 ms"), 2
         )
@@ -223,8 +236,9 @@ class WorkerTests(unittest.TestCase):
         }
         call.return_value = {"job": {"job": record}}
         row = dict(state="running", attempt="active")
-        self.assertEqual(worker._activity(Path("."), "j", row), {})
+        self.assertEqual(worker._activity(call, Path("."), "j", row), {})
         record["attempts"][0]["attempt"] = "active"
         self.assertEqual(
-            worker._activity(Path("."), "j", row)["activity"]["state"], "generating"
+            worker._activity(call, Path("."), "j", row)["activity"]["state"],
+            "generating",
         )

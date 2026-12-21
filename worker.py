@@ -1,6 +1,7 @@
 """Single direct Fabric batch for trusted, committed text fixtures."""
 
 import difflib
+import functools
 import json
 import os
 import re
@@ -17,6 +18,7 @@ def preflight():
     hint = "Install Fabric v0.5.0 or set FABRIC_BIN to its absolute path."
     if not path:
         raise SystemExit(f"Fabric was not found. {hint}")
+    path = str(Path(path).resolve())
     try:
         version = (
             subprocess.check_output(
@@ -32,11 +34,10 @@ def preflight():
         label = version if parsed else "unknown version"
         raise SystemExit(f"Found {label} at {path!r}. {hint}")
 
+    return functools.partial(_call, path)
 
-def _call(root, *args):
-    binary = os.environ.get("FABRIC_BIN", "fabric")
-    if "/" in binary:
-        binary = str(Path(binary).resolve())
+
+def _call(binary, root, *args):
     result = subprocess.run(
         [binary, "--json", "--non-interactive", *args],
         cwd=root,
@@ -48,13 +49,13 @@ def _call(root, *args):
     return json.loads(result.stdout)
 
 
-def discover():
+def discover(call):
     from .discovery import discover as peers
 
-    return peers(_call)
+    return peers(call)
 
 
-def _activity(root, job, row):
+def _activity(call, root, job, row):
     """Read only the current primary attempt. Activity never determines success."""
     if (
         row.get("activity")
@@ -64,7 +65,7 @@ def _activity(root, job, row):
     ):
         return row
     try:
-        record = _call(root, "managed", "inspect", job)["job"]["job"]
+        record = call(root, "managed", "inspect", job)["job"]["job"]
         if record["job"] != job:
             return {}
         (current,) = [
@@ -124,6 +125,7 @@ def _patch(root, report, job):
 
 
 def run(
+    call: Callable,
     workspace: Path,
     goal: str,
     check: Callable,
@@ -148,11 +150,11 @@ def run(
         target = project
     check()
     if journal is None:
-        submission = _call(target, *args)
+        submission = call(target, *args)
         batch = submission["batch"]
         (job,) = submission["jobs"]
     else:
-        batch, job = journal(lambda: _call(target, *args))
+        batch, job = journal(lambda: call(target, *args))
     previous = None
     seen = set()
     delay = 0.1
@@ -164,11 +166,11 @@ def run(
             check()
             if time.monotonic() >= deadline:
                 raise TimeoutError("Fabric observation deadline reached")
-            (outcome,) = _call(workspace, "ps", batch)["outcomes"]
+            (outcome,) = call(target, "ps", batch)["outcomes"]
             state = outcome["state"]
             if outcome["job"] != job:
                 raise ValueError("unexpected job")
-            observed = _activity(workspace, job, outcome)
+            observed = _activity(call, target, job, outcome)
             activity = (observed.get("activity") or {}).get("state")
             if activity not in (
                 "idle",
@@ -207,16 +209,16 @@ def run(
             if replay_safe and state == "running" and time.monotonic() >= next_cut:
                 check()
                 try:
-                    _call(workspace, "managed", "checkpoint", job)
+                    call(target, "managed", "checkpoint", job)
                 except RuntimeError:
                     emit("Checkpoint request declined. Waiting for a confirmed cut.")
                 next_cut = time.monotonic() + 5
             if replay_safe and not overflow and state == "unknown" and not requested:
-                record = _call(workspace, "managed", "status", job)["job"]
+                record = call(target, "managed", "status", job)["job"]
                 attempts = record["attempts"]
                 if len(attempts) == 1 and attempts[0]["status"] == "unknown":
                     old = attempts[0]
-                    report = _call(
+                    report = call(
                         workspace, "inspect", job, "--attempt", old["attempt"]
                     )
                     (history,) = report["inspection"]["attempts"]
@@ -240,7 +242,7 @@ def run(
                     if old["attempt"] != outcome["attempt"] or record["job"] != job:
                         raise ValueError("Attempt changed during recovery")
                     check()
-                    _call(
+                    call(
                         workspace,
                         "managed",
                         "recover",
@@ -260,8 +262,8 @@ def run(
             delay = min(1.0, delay * 2)
     except BaseException as error:
         try:
-            _call(workspace, "managed", "cancel", job)
-            (final,) = _call(workspace, "ps", batch)["outcomes"]
+            call(target, "managed", "cancel", job)
+            (final,) = call(target, "ps", batch)["outcomes"]
             if final["job"] != job or final["state"] not in (
                 "cancelled",
                 "failed",
@@ -280,6 +282,6 @@ def run(
     if state != "succeeded":
         raise RuntimeError(f"Fabric job {state}")
     check()
-    patch = _patch(workspace, _call(target, "diff", batch), job)
+    patch = _patch(workspace, call(target, "diff", batch), job)
     check()
     return patch
