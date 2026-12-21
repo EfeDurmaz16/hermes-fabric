@@ -1,0 +1,3 @@
+name: fabric
+version: 0.1.0
+description: Run Hermes Kanban workers with Fabric and Capsule.
