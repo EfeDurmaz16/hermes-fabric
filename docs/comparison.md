@@ -35,3 +35,26 @@ Each case extracts one committed TypeScript file and verifies that the new behav
 | Serialize sparse array holes as null | 127.1 | 2280.2 | sparse array and key order pass |
 
 One pair per file. Direct first on Fabric, plugin first on Capsule. Time starts after card creation, checkout preparation and any plugin preview, ending after patch replay and verification. The direct process runs inside the Python driver. The plugin incurs an extra CLI startup, workspace isolation and polling. These numbers measure local overhead. No inference, full repository build or user productivity was measured.
+
+## Clean checkout recheck
+
+At [776fbc5](https://github.com/EfeDurmaz16/hermes-fabric/tree/776fbc515f2e86da678cea0046ccf2137fcb16b8), an anonymous clone in an empty Hermes profile passed manual installation, validation, CLI discovery and 37 tests. The host already had Hermes v1.0.8, Fabric 0.5.0 and Node 22.23.2. Follow the [install guide](install.md) and repeat the paired command above.
+
+| File | Direct ms | Plugin ms | Extra ms |
+| --- | ---: | ---: | ---: |
+| errors.ts | 762.7 | 1751.1 | 988.4 |
+| canonical.ts | 115.1 | 1429.1 | 1314.0 |
+
+Both patch pairs matched. Each row represents one pair. The reversible local checks below passed in addition to the default smoke test.
+
+```sh
+python scripts/smoke.py --loss
+python scripts/smoke.py --preview-overflow
+for scenario in capacity burst dependency cancellation activity worker_loss
+do
+  python "scripts/$scenario.py" || exit 1
+done
+python scripts/cancellation.py --replace
+```
+
+The executor loss check took 12.888 seconds through clean replay in one trial. Both runners used one Mac. The burst test started a real temporary daemon through a local actuator. No external provider, account or model was involved. Activity reports are polled status changes. They do not stream raw tool output.
