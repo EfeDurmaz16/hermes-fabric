@@ -54,6 +54,29 @@ def discover():
     return peers(_call)
 
 
+def _activity(root, job, row):
+    """Read only the current primary attempt. Activity never determines success."""
+    if (
+        row.get("activity")
+        or row.get("first_activity")
+        or row["state"] != "running"
+        or not row.get("attempt")
+    ):
+        return row
+    try:
+        record = _call(root, "managed", "inspect", job)["job"]["job"]
+        if record["job"] != job:
+            return {}
+        (current,) = [
+            a
+            for a in record["attempts"]
+            if a["attempt"] == row["attempt"] and a["task"] == record["primary_task"]
+        ]
+        return current
+    except (KeyError, TypeError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+        return {}
+
+
 def _patch(root, report, job):
     (row,) = report["alternatives"]
     if row["job"] != job or not row["input"]:
@@ -131,6 +154,8 @@ def run(
     else:
         batch, job = journal(lambda: _call(target, *args))
     previous = None
+    seen = set()
+    delay = 0.1
     deadline = time.monotonic() + timeout
     next_cut = time.monotonic() + 5
     requested = False
@@ -143,7 +168,8 @@ def run(
             state = outcome["state"]
             if outcome["job"] != job:
                 raise ValueError("unexpected job")
-            activity = (outcome.get("activity") or {}).get("state")
+            observed = _activity(workspace, job, outcome)
+            activity = (observed.get("activity") or {}).get("state")
             if activity not in (
                 "idle",
                 "running",
@@ -157,9 +183,25 @@ def run(
                 "requires_action",
             ):
                 activity = None
-            if (state, activity) != previous:
+            attempt = outcome.get("attempt")
+            marker = observed.get("first_activity") or {}
+            kind = marker.get("kind")
+            elapsed = marker.get("launch_elapsed_ms")
+            if (
+                attempt
+                and attempt not in seen
+                and kind in ("agent_message", "tool_started", "tool_completed")
+                and type(elapsed) is int
+                and elapsed >= 0
+            ):
+                seen.add(attempt)
+                emit(
+                    f"Fabric {job} first activity: {kind.replace('_', ' ')} at {elapsed} ms"
+                )
+            if (attempt, state, activity) != previous:
+                delay = 0.1
                 emit(f"Fabric {job} {state}" + (f" ({activity})" if activity else ""))
-                previous = (state, activity)
+                previous = (attempt, state, activity)
             if state in ("succeeded", "failed", "cancelled"):
                 break
             if replay_safe and state == "running" and time.monotonic() >= next_cut:
@@ -214,7 +256,8 @@ def run(
                     )
                     requested = True
                     emit("Requested recovery from the acknowledged workspace")
-            time.sleep(1)
+            time.sleep(delay)
+            delay = min(1.0, delay * 2)
     except BaseException as error:
         try:
             _call(workspace, "managed", "cancel", job)
@@ -237,6 +280,6 @@ def run(
     if state != "succeeded":
         raise RuntimeError(f"Fabric job {state}")
     check()
-    patch = _patch(workspace, _call(workspace, "diff", batch), job)
+    patch = _patch(workspace, _call(target, "diff", batch), job)
     check()
     return patch

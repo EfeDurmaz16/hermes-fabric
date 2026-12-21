@@ -24,3 +24,7 @@ hermes fabric "$CARD" --repo "$PWD" --file src/example.py \
 Review the printed inputs and repeat the Hermes command with `--approve SHA256` using its printed approval hash. Repeat --file for each path in the one goal's scope. Hermes selects the original plan's first goal via Fabric --from-plan and checks the resulting route, scope, model and goal before approving the routed digest. Fabric verifies project and source at approval. The Hermes hash, original plan digest and routed digest are distinct.
 
 Existing capacity is preferred. Overflow is eligible for at most one paid start, with no guarantee a remote worker will run. A routed digest is reserved for one approval in a profile. Different profiles may still reuse the same underlying batch. This is unsuitable for side effects or independent repetitions. The unit tests exercise preview validation with simulated replies, without measuring placement or recovery.
+
+## Local actuator test
+
+Run `python scripts/burst.py` in the test environment. One real job holds the local slot. An approved scoped plan starts a temporary paired daemon through the Fabric Capsule actuator interface. The test verifies the assigned node, one start request, patch replay for both cards and shutdown. It uses a loopback actuator and scripted Codex. It makes no provider request. The initial pilot exposed a diff lookup against the disposable checkout. Routed jobs must read the batch from the project that owns the approved plan.

@@ -4,6 +4,8 @@ Run one approved Hermes Kanban card on Fabric and get a patch for review. Early 
 
 ## Try without a model
 
+For a new machine, follow the [isolated install guide](docs/install.md) tested with the Hermes v1.0.8 Git tag.
+
 Tested with [Hermes db230ae](https://github.com/NousResearch/hermes-agent/tree/db230aed6d41b1bd3e48133980a7b491474c0bee), Python 3.14, Git and [Fabric v0.5.0](https://github.com/EfeDurmaz16/fabric/releases/tag/v0.5.0). Activate the Hermes Python environment and put hermes and fabric on PATH.
 
 ```sh
@@ -96,3 +98,9 @@ hermes fabric CHILD_ID --parent PARENT_ID --repo /path/to/project --file src/exa
 Review the parent diff in the preview and repeat with the approval digest. Include all files touched by the parent. The plugin checks the delivery receipt, original revision and patch hash, then applies the parent patch inside a disposable checkout. The child receives that commit as its starting point. Its final patch includes both changes and applies directly to the original revision. Do not apply the parent separately. Run `python scripts/dependency.py` to verify this flow without a model.
 
 Only one direct parent can supply changes. Other dependencies still gate readiness. Older results without a delivery receipt and saved overflow plans cannot be used as parent inputs. Keep the results directory private. Receipts protect against accidental mismatches and assume trusted local storage.
+
+## Live progress
+
+Run `python scripts/activity.py` to exercise the first tool signal. The scripted harness waits for the observer before it can finish. The plugin reads typed activity from the matching primary attempt and prints the first activity once per observed attempt. The elapsed time comes from the runner. It does not measure delivery latency. Polling backs off from 100 ms to one second while state remains stable. Brief intermediate states can be missed. Raw command arguments and model text are not forwarded.
+
+Run `python scripts/burst.py` to test approved overflow and teardown with a local actuator. See [the test boundaries](docs/overflow.md#local-actuator-test).

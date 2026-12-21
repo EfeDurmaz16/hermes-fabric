@@ -178,3 +178,53 @@ class WorkerTests(unittest.TestCase):
     def test_missing_binary(self, which):
         with self.assertRaisesRegex(SystemExit, "not found"):
             worker.preflight()
+
+    @patch("worker.time.sleep")
+    @patch.object(worker, "_call")
+    def test_first_activity_once_per_attempt(self, call, sleep):
+        def event(attempt, state="running"):
+            return {
+                "outcomes": [
+                    dict(
+                        job="j",
+                        attempt=attempt,
+                        state=state,
+                        first_activity=dict(
+                            kind="tool_started", launch_elapsed_ms=32, text="private"
+                        ),
+                        activity=dict(state="private"),
+                    )
+                ]
+            }
+
+        call.side_effect = [
+            {"batch": "b", "jobs": ["j"]},
+            event("A"),
+            event("A"),
+            event("B", "failed"),
+        ]
+        lines = []
+        with self.assertRaisesRegex(RuntimeError, "job failed"):
+            worker.run(Path("."), "task", Mock(), lines.append)
+        self.assertEqual(
+            lines.count("Fabric j first activity: tool started at 32 ms"), 2
+        )
+        self.assertNotIn("private", str(lines))
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [0.1, 0.2])
+
+    @patch.object(worker, "_call")
+    def test_skip_activity_from_different_attempt(self, call):
+        record = {
+            "job": "j",
+            "primary_task": "t",
+            "attempts": [
+                dict(attempt="old", task="t", activity={"state": "generating"})
+            ],
+        }
+        call.return_value = {"job": {"job": record}}
+        row = dict(state="running", attempt="active")
+        self.assertEqual(worker._activity(Path("."), "j", row), {})
+        record["attempts"][0]["attempt"] = "active"
+        self.assertEqual(
+            worker._activity(Path("."), "j", row)["activity"]["state"], "generating"
+        )
