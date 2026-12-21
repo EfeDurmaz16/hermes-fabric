@@ -143,6 +143,19 @@ esac
                 digest = preview.split()[-1]
                 approved = [*cmd, "--approve", digest]
                 receipt = home / "fabric-results" / digest / "submission.json"
+                if not loss:
+                    # A direct approval cannot grant checkpoint replay or a new scope.
+                    for extra in (["--replay-safe"], ["--file", "hello.txt"]):
+                        denied = subprocess.run(
+                            [*approved, *extra],
+                            cwd=repo,
+                            timeout=30,
+                            capture_output=True,
+                        )
+                        assert denied.returncode != 0
+                        assert b"Preview changed" in denied.stderr + denied.stdout
+                        assert kb.get_task(conn, card).status == "ready"
+                        assert not receipt.exists() and not (root / "calls").exists()
                 if loss:
                     with subprocess.Popen(approved, cwd=repo) as supervisor:
                         try:
