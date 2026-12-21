@@ -4,25 +4,16 @@ Unsubmitted community entry for [Hermes db230ae](https://github.com/NousResearch
 
 ## Local review installation
 
-Start from a trusted local clone of hermes-fabric with the Hermes Python environment active. Inspect the pinned source before loading it. Validation runs plugin code. Use a fresh profile in a separate shell.
+Use a clean profile and review the pinned source first. Hermes labels this a custom source until the catalog maintainers approve it.
 
 ```sh
 export HERMES_HOME="$(mktemp -d)"
-mkdir "$HERMES_HOME/plugins"
-plugin="$HERMES_HOME/plugins/fabric"
-git clone . "$plugin"
-git -C "$plugin" checkout --detach 776fbc515f2e86da678cea0046ccf2137fcb16b8
-hermes plugins validate "$plugin"
-```
-
-After reviewing the warnings, enable the local checkout in this empty profile only.
-
-```sh
-printf 'plugins:\n  enabled: [fabric]\n' > "$HERMES_HOME/config.yaml"
+hermes plugins install EfeDurmaz16/hermes-fabric --ref 2e90f38244eaa3936c10bf917c3e89541faf2acd
+hermes plugins enable fabric
 hermes fabric --help
 ```
 
-The CLI displayed card, file, repo, board, approval and overflow options on Python 3.14. This checks discovery only. See the [smoke test](../README.md) for a local job. The noninteractive GitHub installer downloaded the pin but blocked installation on a caution verdict. No scanner override was used. The separate enable command also attempted a managed Python download that failed in the restricted test environment.
+Hermes v1.0.8 installed this revision without interactive input or scanner overrides. Enable, CLI discovery, validation and the installed smoke test passed. Scanning the installed tree returned safe with 45 medium findings and no high findings. This does not certify the plugin.
 
 ## Proposed plugin-catalog/fabric.yaml
 
@@ -30,7 +21,7 @@ The CLI displayed card, file, repo, board, approval and overflow options on Pyth
 name: fabric
 title: Hermes Fabric
 repo: https://github.com/EfeDurmaz16/hermes-fabric
-sha: "776fbc515f2e86da678cea0046ccf2137fcb16b8"
+sha: "2e90f38244eaa3936c10bf917c3e89541faf2acd"
 version: "0.1.0"
 description: >-
   Run an approved Kanban card through Fabric and return a patch for review.
@@ -40,7 +31,7 @@ description: >-
 maintainer: EfeDurmaz16
 tier: community
 category: tools
-docs_url: https://github.com/EfeDurmaz16/hermes-fabric/tree/776fbc515f2e86da678cea0046ccf2137fcb16b8#readme
+docs_url: https://github.com/EfeDurmaz16/hermes-fabric/tree/2e90f38244eaa3936c10bf917c3e89541faf2acd#readme
 readme: true
 platforms: []
 capabilities:
@@ -59,8 +50,7 @@ The worker and model can receive the card title, body and files from HEAD. Omitt
 ## Before submission
 
 - Resolve private Kanban imports with a supported Hermes interface or ask maintainers for a public hook. Local validation warned about kanban_db and connect_closing in board.py, cli.py and scripts/smoke.py.
-- Review the 43 scanner findings reported by the Hermes v1.0.8 installer for this revision. The noninteractive installation was blocked. No override was used.
-- Anonymous clone, validation, CLI discovery, 37 tests and local smoke passed on the [released Hermes setup](install.md). Recheck dependency preparation online before submitting. Catalog CI and maintainer approval are outstanding.
+- Review the remaining medium findings and the external process trust boundary. The local suite passed 39 tests. Catalog CI and maintainer approval remain outstanding.
 
 ## Installer review at 4be5571
 

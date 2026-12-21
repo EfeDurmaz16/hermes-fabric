@@ -19,19 +19,18 @@ python -m unittest discover -s tests
 
 The smoke test uses a temporary profile and a real local daemon. A scripted Codex substitute edits a file. The test checks board completion, a clean source tree and patch replay. No account required.
 
-## Install in a trusted profile
+## Install from GitHub
+
+Use a clean profile and review the pinned source first. Hermes labels this a custom source until the catalog maintainers approve it.
 
 ```sh
-mkdir -p "${HERMES_HOME:-$HOME/.hermes}/plugins"
-ln -s "$PWD" "${HERMES_HOME:-$HOME/.hermes}/plugins/fabric"
+export HERMES_HOME="$(mktemp -d)"
+hermes plugins install EfeDurmaz16/hermes-fabric --ref 2e90f38244eaa3936c10bf917c3e89541faf2acd
+hermes plugins enable fabric
+hermes fabric --help
 ```
 
-In an existing profile, add fabric to plugins.enabled in config.yaml without replacing other entries. In a new profile only, create the file if absent.
-
-```sh
-( set -C && printf 'plugins:\n  enabled: [fabric]\n' > "${HERMES_HOME:-$HOME/.hermes}/config.yaml" )
-fabric --version
-```
+See the [live E2B to Daytona session test](docs/session.md) for the separate supervisor experiment.
 
 If another Fabric is on PATH, set `FABRIC_BIN` to the absolute path of the 0.5.0 executable for the plugin. The standalone scripts use PATH directly. Keep other plugins intact. Use a dedicated board without competing dispatchers. Prepare a trusted Fabric node with fabric init and configure Codex. Model usage may incur costs.
 

@@ -1,4 +1,15 @@
-# Reproduce the local installation
+# Install from GitHub
+
+Use a clean profile and review the pinned source first. Hermes labels this a custom source until the catalog maintainers approve it.
+
+```sh
+export HERMES_HOME="$(mktemp -d)"
+hermes plugins install EfeDurmaz16/hermes-fabric --ref 2e90f38244eaa3936c10bf917c3e89541faf2acd
+hermes plugins enable fabric
+hermes fabric --help
+```
+
+## Local development installation
 
 Tested on macOS with Git, uv, Python 3.14 and the Fabric 0.5.0 executable on PATH. Use a new shell and an empty working directory. The [Hermes v1.0.8 tag](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.8) points to the commit below. Its pyproject.toml reports 1.0.6, so use the Git revision to identify the tested source.
 

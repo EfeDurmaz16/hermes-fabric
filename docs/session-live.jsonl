@@ -1,0 +1,10 @@
+{"phase": "a", "input_tokens": 462, "output_tokens": 13, "ms": 46824}
+{"session": "faf44e32-3f8d-4dfa-8660-6e8aad4815b3", "messages": 2, "phase": "a", "ms": 48731}
+{"card": "t_96266471", "run": "1", "checkpoint": "cf062be9965334fa90cbaa9f5668b3b1b187b18899b64e77abcba0764846570f", "bytes": 26670, "ms": 49743}
+{"name": "e2b", "deleted": true, "verified404": true, "ms": 50476}
+{"restoredMs": 10222}
+{"phase": "b", "input_tokens": 517, "output_tokens": 26, "ms": 71762}
+{"session": "faf44e32-3f8d-4dfa-8660-6e8aad4815b3", "messages": 4, "phase": "b", "ms": 73060}
+{"name": "daytona", "deleted": true, "verified404": true, "ms": 74783}
+{"passed": true, "fixture": false, "live": true, "card": "t_96266471", "run": "1", "sid": "faf44e32-3f8d-4dfa-8660-6e8aad4815b3", "ms": 74783}
+{"card": "t_96266471", "status": "done"}
