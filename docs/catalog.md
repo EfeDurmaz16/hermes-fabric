@@ -72,3 +72,17 @@ Hermes v1.0.8 offered an interactive confirmation after the caution verdict. Dec
 ## Recheck at 776fbc5
 
 The unattended installer blocked this revision with 43 findings. The additional supply chain match is the sentence describing clone instructions in the prior review. The other categories still contain 37 execution matches and one sensitive filename filter. Interactive confirmation was only tested on the earlier revision.
+
+## Runtime review after the path policy change
+
+The candidate checks sensitive path components before reading a Git blob. It retains the old exclusions and covers more private keys and package manager configuration. This also resolves the scanner's environment dump false positive. The Hermes v1.0.8 scanner reported safe for the full working tree and for the staged runtime. The runtime retained 11 medium subprocess findings. Review these calls before installation. A safe verdict is not maintainer approval.
+
+For separate inspection, stage all plugin modules, manifest and license without development files. Run from a trusted checkout with the Hermes environment active.
+
+```sh
+review="$(mktemp -d)"
+python scripts/package.py "$review/fabric"
+HERMES_HOME="$review/home" hermes plugins validate "$review/fabric"
+```
+
+This staging step does not change what the repository installer scans. For catalog submission, pin a new immutable commit after verifying the entire repository with the installer. Do not add reviewed findings on behalf of maintainers.

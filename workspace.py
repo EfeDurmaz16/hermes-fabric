@@ -17,12 +17,36 @@ def _digest(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def _screen(name, data):
-    # Defense in depth only. Use synthetic text fixtures with no credentials.
-    if re.search(
-        r"(?i)(\.env|secret|credential|\.pem|\.key|\.sqlite|\.db$|id_rsa)", name
-    ):
+# Deny sensitive names in any path component before reading tracked bytes.
+_PRIVATE_MARKERS = (
+    ".env",
+    "secret",
+    "credential",
+    ".pem",
+    ".key",
+    ".sqlite",
+    "id_rsa",
+    "id_ed25519",
+    "id_ecdsa",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    ".ssh",
+    ".aws",
+    ".kube",
+    ".p12",
+    ".pfx",
+)
+
+
+def _check_path(name):
+    folded = name.casefold()
+    if folded.endswith(".db") or any(marker in folded for marker in _PRIVATE_MARKERS):
         raise ValueError("restricted tracked path")
+
+
+def _screen(name, data):
+    _check_path(name)
     if "\0" in data or re.search(
         r"(?i)(private key|bearer\s|sk-\w+|gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}"
         r"|(?:api[_-]?key|password|token|secret)[\"']?\s*[:=])",
@@ -60,6 +84,7 @@ class Workspace:
                     )
                 ):
                     raise ValueError("unsupported tree entry")
+                _check_path(name)
                 self.names.append(name)
                 target = self.path / name
                 target.parent.mkdir(parents=True, exist_ok=True)
