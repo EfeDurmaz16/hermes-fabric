@@ -8,10 +8,12 @@ from pathlib import Path
 
 from . import board, worker
 from .journal import owner, reserve_plan, submit_once
+from .lineage import inherit, parent_patch, publish
 from .workspace import Workspace
 
 
 def configure(parser):
+    parser.add_argument("--parent", help="Import a completed direct parent patch")
     parser.add_argument("--file", action="append", default=[])
     parser.add_argument("card", nargs="?")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
@@ -34,6 +36,7 @@ def main(args):
     from hermes_cli import kanban_db as kb
     from hermes_cli.kanban_db_connect import connect_closing
 
+    worker.preflight()
     if not args.card:
         for item in worker.discover():
             status = "reachable" if item["reachable"] else "unreachable"
@@ -51,6 +54,18 @@ def main(args):
             "Overflow requires --overflow NODE, --fabric-plan, --fabric-model and --file"
         )
 
+    root = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    if args.parent and args.overflow:
+        raise SystemExit("A saved overflow plan cannot include a parent patch.")
+
+    def read_parent(conn):
+        if args.parent not in kb.parent_ids(conn, args.card):
+            raise ValueError("Expected a direct dependency")
+        parent = kb.get_task(conn, args.parent)
+        if not parent or parent.status != "done":
+            raise ValueError("Parent is not complete")
+        return parent_patch(root, db, args.parent, parent.result, head)
+
     def describe(task, head):
         goal = "\n\n".join(filter(None, [task.title, task.body]))
         payload = [
@@ -65,6 +80,8 @@ def main(args):
             os.environ.get("FABRIC_HOME"),
             str(Path.home()),
         ]
+        if args.parent:
+            payload.extend([args.parent, hashlib.sha256(inherited).hexdigest()])
         if args.replay_safe:
             payload.append("replay-safe-v1")
         return goal, hashlib.sha256(json.dumps(payload).encode()).hexdigest()
@@ -77,6 +94,7 @@ def main(args):
         head = subprocess.check_output(
             ["git", "-C", repo, "rev-parse", "HEAD"], text=True
         ).strip()
+        inherited = read_parent(conn) if args.parent else None
         goal, digest = describe(card, head)
     if args.overflow:
         from .overflow import preview
@@ -96,6 +114,14 @@ def main(args):
             print(
                 "Allows checkpoint and replay. Only approve tasks without external effects."
             )
+        if args.parent:
+            print(
+                "Parent:",
+                args.parent,
+                "patch SHA256:",
+                hashlib.sha256(inherited).hexdigest(),
+            )
+            print(repr(inherited.decode()))
         print("Files:", repr(args.file or "all tracked files"))
         print(f"{repo} @ {head}\n{goal!r}\nCapsule overflow: {args.overflow!r}")
         if routed:
@@ -108,9 +134,16 @@ def main(args):
     if args.approve != digest:
         raise SystemExit("Preview changed. Review again.")
 
-    def execute(task, check):
+    def execute(task, verify_claim):
+        def check():
+            verify_claim()
+            if args.parent:
+                with connect_closing(db) as reader:
+                    if read_parent(reader) != inherited:
+                        raise RuntimeError("Parent changed during execution")
+
         key = digest
-        root = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+
         state = root / "fabric-results" / key
         with (
             owner(state),
@@ -119,6 +152,8 @@ def main(args):
             if describe(task, work.head)[1] != digest:
                 raise RuntimeError("Approved inputs changed")
             check()
+            if inherited:
+                base = inherit(work, inherited)
             if routed:
                 current = subprocess.check_output(
                     ["git", "-C", repo, "rev-parse", "HEAD"], text=True
@@ -148,7 +183,17 @@ def main(args):
             )
             check()
             sha = work.save()
-            (work.file.parent / "result.patch").write_bytes(patch.encode())
+            data = patch.encode()
+            if inherited:
+                data = subprocess.check_output(
+                    ["git", "diff", "--no-ext-diff", "--no-textconv", "--cached", base],
+                    cwd=work.path,
+                )
+                if not data:
+                    raise ValueError("Combined patch is empty")
+            check()
+            (work.file.parent / "result.patch").write_bytes(data)
+            publish(work.file.parent, db, task.id, head, data, sha)
             return (
                 f"Review {work.file.parent / 'result.patch'} (workspace sha256 {sha})"
             )

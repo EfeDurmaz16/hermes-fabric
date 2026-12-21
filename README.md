@@ -24,7 +24,14 @@ mkdir -p "${HERMES_HOME:-$HOME/.hermes}/plugins"
 ln -s "$PWD" "${HERMES_HOME:-$HOME/.hermes}/plugins/fabric"
 ```
 
-Add fabric to plugins.enabled in that profile's config.yaml. Keep other plugins intact. Use a dedicated board without competing dispatchers. Prepare a trusted Fabric node with fabric init and configure Codex. Model usage may incur costs.
+In an existing profile, add fabric to plugins.enabled in config.yaml without replacing other entries. In a new profile only, create the file if absent.
+
+```sh
+( set -C && printf 'plugins:\n  enabled: [fabric]\n' > "${HERMES_HOME:-$HOME/.hermes}/config.yaml" )
+fabric --version
+```
+
+If another Fabric is on PATH, set `FABRIC_BIN` to the absolute path of the 0.5.0 executable for the plugin. The standalone scripts use PATH directly. Keep other plugins intact. Use a dedicated board without competing dispatchers. Prepare a trusted Fabric node with fabric init and configure Codex. Model usage may incur costs.
 
 ```sh
 hermes fabric --help
@@ -77,3 +84,15 @@ Use `python scripts/cancellation.py` to archive a running test card after an edi
 Fabric [keeps a job open for review](https://github.com/EfeDurmaz16/fabric/blob/71076b377d7abc25160b9263ec5ae5f3854fd110/docs/start/first-fleet.md#L150). A successful attempt supplies a review patch. The plugin marks that delivery on the Hermes board and leaves acceptance to the operator.
 
 Use `python scripts/capacity.py` to hold one local slot busy and dispatch a second card to an idle peer. The test verifies both assigned node IDs, simultaneous execution and both patches. It runs two isolated daemons on one host with scripted harnesses. No cloud capacity is allocated.
+
+## Pass changes to a dependent card
+
+For two cards linked in Hermes, run the parent first. Once the child is ready, use the same board, checkout and profile.
+
+```sh
+hermes fabric CHILD_ID --parent PARENT_ID --repo /path/to/project --file src/example.py
+```
+
+Review the parent diff in the preview and repeat with the approval digest. Include all files touched by the parent. The plugin checks the delivery receipt, original revision and patch hash, then applies the parent patch inside a disposable checkout. The child receives that commit as its starting point. Its final patch includes both changes and applies directly to the original revision. Do not apply the parent separately. Run `python scripts/dependency.py` to verify this flow without a model.
+
+Only one direct parent can supply changes. Other dependencies still gate readiness. Older results without a delivery receipt and saved overflow plans cannot be used as parent inputs. Keep the results directory private. Receipts protect against accidental mismatches and assume trusted local storage.

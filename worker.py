@@ -4,10 +4,33 @@ import difflib
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+
+
+def preflight():
+    """Check the binary before changing a Kanban claim."""
+    path = shutil.which(os.environ.get("FABRIC_BIN", "fabric"))
+    hint = "Install Fabric v0.5.0 or set FABRIC_BIN to its absolute path."
+    if not path:
+        raise SystemExit(f"Fabric was not found. {hint}")
+    try:
+        version = (
+            subprocess.check_output(
+                [path, "--version"], timeout=5, stderr=subprocess.DEVNULL
+            )
+            .decode()
+            .strip()
+        )
+    except (subprocess.SubprocessError, UnicodeError, OSError):
+        raise SystemExit(f"Could not check Fabric at {path!r}. {hint}") from None
+    parsed = re.fullmatch(r"(?:fabric )?v?(\d+)\.(\d+)\.(\d+)", version)
+    if not parsed or tuple(map(int, parsed.groups())) < (0, 5, 0):
+        label = version if parsed else "unknown version"
+        raise SystemExit(f"Found {label} at {path!r}. {hint}")
 
 
 def _call(root, *args):

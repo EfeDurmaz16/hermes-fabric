@@ -164,3 +164,17 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "job failed"):
             worker.run(Path("."), "task", Mock(), Mock())
         self.assertFalse(any("managed" in c.args for c in call.call_args_list))
+
+    @patch("worker.shutil.which", return_value="/bin/fabric")
+    @patch("worker.subprocess.check_output")
+    def test_old_binary(self, version, which):
+        version.return_value = b"fabric 0.1.0"
+        with self.assertRaisesRegex(SystemExit, "0.1.0.*FABRIC_BIN"):
+            worker.preflight()
+        version.return_value = b"0.5.0"
+        worker.preflight()
+
+    @patch("worker.shutil.which", return_value=None)
+    def test_missing_binary(self, which):
+        with self.assertRaisesRegex(SystemExit, "not found"):
+            worker.preflight()
