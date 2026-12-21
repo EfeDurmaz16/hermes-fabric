@@ -8,12 +8,12 @@ Use a clean profile and review the pinned source first. Hermes labels this a cus
 
 ```sh
 export HERMES_HOME="$(mktemp -d)"
-hermes plugins install EfeDurmaz16/hermes-fabric --ref 8201884dd8378f300ef5f104d9a1389c904cb129
+hermes plugins install EfeDurmaz16/hermes-fabric --ref c0203474d935192c19755f4b9efdc13e29df4426
 hermes plugins enable fabric
 hermes fabric --help
 ```
 
-Hermes v1.0.8 installed this revision without interactive input or scanner overrides. Enable, CLI discovery and provider profile setup passed. Scanning the installed tree returned safe with 54 medium findings and no high findings. This does not certify the plugin.
+Hermes v1.0.8 installed this revision without interactive input or scanner overrides. Enable and the empty board worker query passed. Scanning the installed tree returned safe with 54 medium findings and no high findings. This does not certify the plugin.
 
 ## Proposed plugin-catalog/fabric.yaml
 
@@ -21,7 +21,7 @@ Hermes v1.0.8 installed this revision without interactive input or scanner overr
 name: fabric
 title: Hermes Fabric
 repo: https://github.com/EfeDurmaz16/hermes-fabric
-sha: "8201884dd8378f300ef5f104d9a1389c904cb129"
+sha: "c0203474d935192c19755f4b9efdc13e29df4426"
 version: "0.1.0"
 description: >-
   Run an approved Kanban card through Fabric and return a patch for review.
@@ -31,7 +31,7 @@ description: >-
 maintainer: EfeDurmaz16
 tier: community
 category: tools
-docs_url: https://github.com/EfeDurmaz16/hermes-fabric/tree/8201884dd8378f300ef5f104d9a1389c904cb129#readme
+docs_url: https://github.com/EfeDurmaz16/hermes-fabric/tree/c0203474d935192c19755f4b9efdc13e29df4426#readme
 readme: true
 platforms: []
 capabilities:
@@ -50,7 +50,7 @@ The worker and model can receive the card title, body and files from HEAD. Omitt
 ## Before submission
 
 - Resolve private Kanban imports with a supported Hermes interface or ask maintainers for a public hook. Local validation warned about kanban_db and connect_closing in board.py, cli.py and scripts/smoke.py.
-- Review the remaining medium findings and the external process trust boundary. The local suite passed 44 tests. Catalog CI and maintainer approval remain outstanding.
+- Review the remaining medium findings and the external process trust boundary. The local suite passed 47 tests. Catalog CI and maintainer approval remain outstanding.
 
 ## Installer review at 4be5571
 
