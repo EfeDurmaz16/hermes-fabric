@@ -69,3 +69,11 @@ The local test creates two paired daemon processes, disables placement on the au
 One local run on Fabric 0.5.0 took 13.336 seconds from killing the runner to applying and reading the final patch. The clock includes loss detection, replacement, completion, board checks and patch replay. Both daemons ran on the same Mac. Earlier pilots exposed missing acknowledgement parsing, a shell child that interfered with checkpointing, an unreliable inherited PWD and background Hermes default plugin installs during cleanup. The scripts disable lazy installs in their temporary profiles. This is a functional check, not a cloud latency estimate.
 
 A separate run with independent worker home directories took 12.317 seconds. The Hermes card reached done, the old Fabric attempt was superseded and its replacement succeeded. Fabric still reported the underlying managed task as open. The plugin does not finalize that task. Neither test proves session migration or cloud failover.
+
+## Check the integration
+
+Use `python scripts/cancellation.py` to archive a running test card after an edit. It checks that Fabric cancels the job, the test process exits and no result is published. See [paired code checks](docs/comparison.md#paired-code-checks) for source revisions and behavior tests.
+
+Fabric [keeps a job open for review](https://github.com/EfeDurmaz16/fabric/blob/71076b377d7abc25160b9263ec5ae5f3854fd110/docs/start/first-fleet.md#L150). A successful attempt supplies a review patch. The plugin marks that delivery on the Hermes board and leaves acceptance to the operator.
+
+Use `python scripts/capacity.py` to hold one local slot busy and dispatch a second card to an idle peer. The test verifies both assigned node IDs, simultaneous execution and both patches. It runs two isolated daemons on one host with scripted harnesses. No cloud capacity is allocated.
