@@ -2,6 +2,8 @@
 
 Run one approved Hermes Kanban card on Fabric and get a patch for review. Early experimental CLI plugin for trusted text projects. Hermes owns the card. Fabric runs a Codex job from its title and body. Your checkout stays untouched.
 
+[Connect E2B and Daytona once](docs/automatic.md) to try automatic overflow with `hermes fabric "$CARD" --auto --file calc.py`. Preview and approve each card. This experimental path requires a running host, prepared guest bundle and a single tracked text file.
+
 ## Try without a model
 
 For a new machine, follow the [isolated install guide](docs/install.md) tested with the Hermes v1.0.8 Git tag.
@@ -25,7 +27,7 @@ Use a clean profile and review the pinned source first. Hermes labels this a cus
 
 ```sh
 export HERMES_HOME="$(mktemp -d)"
-hermes plugins install EfeDurmaz16/hermes-fabric --ref 2e90f38244eaa3936c10bf917c3e89541faf2acd
+hermes plugins install EfeDurmaz16/hermes-fabric --ref 8201884dd8378f300ef5f104d9a1389c904cb129
 hermes plugins enable fabric
 hermes fabric --help
 ```

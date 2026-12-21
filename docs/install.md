@@ -4,7 +4,7 @@ Use a clean profile and review the pinned source first. Hermes labels this a cus
 
 ```sh
 export HERMES_HOME="$(mktemp -d)"
-hermes plugins install EfeDurmaz16/hermes-fabric --ref 2e90f38244eaa3936c10bf917c3e89541faf2acd
+hermes plugins install EfeDurmaz16/hermes-fabric --ref 8201884dd8378f300ef5f104d9a1389c904cb129
 hermes plugins enable fabric
 hermes fabric --help
 ```

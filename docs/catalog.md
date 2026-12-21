@@ -8,12 +8,12 @@ Use a clean profile and review the pinned source first. Hermes labels this a cus
 
 ```sh
 export HERMES_HOME="$(mktemp -d)"
-hermes plugins install EfeDurmaz16/hermes-fabric --ref 2e90f38244eaa3936c10bf917c3e89541faf2acd
+hermes plugins install EfeDurmaz16/hermes-fabric --ref 8201884dd8378f300ef5f104d9a1389c904cb129
 hermes plugins enable fabric
 hermes fabric --help
 ```
 
-Hermes v1.0.8 installed this revision without interactive input or scanner overrides. Enable, CLI discovery, validation and the installed smoke test passed. Scanning the installed tree returned safe with 45 medium findings and no high findings. This does not certify the plugin.
+Hermes v1.0.8 installed this revision without interactive input or scanner overrides. Enable, CLI discovery and provider profile setup passed. Scanning the installed tree returned safe with 54 medium findings and no high findings. This does not certify the plugin.
 
 ## Proposed plugin-catalog/fabric.yaml
 
@@ -21,7 +21,7 @@ Hermes v1.0.8 installed this revision without interactive input or scanner overr
 name: fabric
 title: Hermes Fabric
 repo: https://github.com/EfeDurmaz16/hermes-fabric
-sha: "2e90f38244eaa3936c10bf917c3e89541faf2acd"
+sha: "8201884dd8378f300ef5f104d9a1389c904cb129"
 version: "0.1.0"
 description: >-
   Run an approved Kanban card through Fabric and return a patch for review.
@@ -31,7 +31,7 @@ description: >-
 maintainer: EfeDurmaz16
 tier: community
 category: tools
-docs_url: https://github.com/EfeDurmaz16/hermes-fabric/tree/2e90f38244eaa3936c10bf917c3e89541faf2acd#readme
+docs_url: https://github.com/EfeDurmaz16/hermes-fabric/tree/8201884dd8378f300ef5f104d9a1389c904cb129#readme
 readme: true
 platforms: []
 capabilities:
@@ -50,7 +50,7 @@ The worker and model can receive the card title, body and files from HEAD. Omitt
 ## Before submission
 
 - Resolve private Kanban imports with a supported Hermes interface or ask maintainers for a public hook. Local validation warned about kanban_db and connect_closing in board.py, cli.py and scripts/smoke.py.
-- Review the remaining medium findings and the external process trust boundary. The local suite passed 39 tests. Catalog CI and maintainer approval remain outstanding.
+- Review the remaining medium findings and the external process trust boundary. The local suite passed 44 tests. Catalog CI and maintainer approval remain outstanding.
 
 ## Installer review at 4be5571
 

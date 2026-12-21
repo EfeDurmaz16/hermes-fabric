@@ -41,3 +41,13 @@ hermes fabric "$CARD" --auto --file src/calc.py --approve "$DIGEST"
 The plugin samples the reachable pool at dispatch. Free or unknown capacity stays on the configured Fabric authority. When all reachable slots are known full, a private Fabric authority runs local proxy processes, leaving the existing daemon untouched. The first proxy sends the selected file and card to a real Hermes guest in E2B. The host relays up to two Sol calls through ChatGPT. A healthy first guest finishes both turns. A confirmed 404 after the first saved edit and before the second model request allows one Daytona replacement. Each sandbox has a ten minute limit. The host verifies the Capsule manifest, restored file and session. A timeout alone does not prove deletion.
 
 The plugin returns a review patch. It never applies the patch to the source checkout. Inspect before applying. A failed cloud reservation blocks resubmission of that approval. Inspect the card and provider inventory before retrying. There is no host crash recovery, global quota across simultaneous cards, silent partition takeover or replay of an ambiguous model request.
+
+## Reproduce the test
+
+With the six setup variables still exported, run from the plugin checkout. The driver creates a temporary board, occupies one local slot, connects a fresh profile and invokes the plugin without those six variables. It checks the returned patch in a disposable checkout.
+
+* `python scripts/automatic.py --normal` uses local guest processes with scripted responses and no loss.
+* `python scripts/automatic.py` uses local guest processes and injects loss after the first checkpoint.
+* `PI_FREE_CONFIRMED=yes python scripts/automatic.py --live` spends provider credits and two ChatGPT Sol turns. It deletes the source after checkpoint acknowledgement. This tests confirmed loss in a specific window, not loss during an outstanding model request.
+
+The first live pilot recovered the workspace on Daytona in 19.220 seconds after confirmed E2B deletion. The second guest exited during validation after the model replied. No patch was accepted. Both deletions returned verified absence. The pilot did not record which validation failed. The revised bridge checks the original receipt and the first assistant response hash in the second model request instead of requiring the model to repeat a receipt in the file response.
