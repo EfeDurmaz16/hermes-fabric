@@ -51,3 +51,9 @@ With the six setup variables still exported, run from the plugin checkout. The d
 * `PI_FREE_CONFIRMED=yes python scripts/automatic.py --live` spends provider credits and two ChatGPT Sol turns. It deletes the source after checkpoint acknowledgement. This tests confirmed loss in a specific window, not loss during an outstanding model request.
 
 The first live pilot recovered the workspace on Daytona in 19.220 seconds after confirmed E2B deletion. The second guest exited during validation after the model replied. No patch was accepted. Both deletions returned verified absence. The pilot did not record which validation failed. The revised bridge checks the original receipt and the first assistant response hash in the second model request instead of requiring the model to repeat a receipt in the file response.
+
+## Live retest
+
+[Selected events](automatic-live.jsonl) from revision 9881dae. One live run passed after the change. The local slot remained occupied. After the first edit was acknowledged, the test deleted E2B. From confirmed absence to verified file and session database restore on Daytona took 19.933 seconds. The second Sol request carried the original receipt and matching assistant response. The same Hermes session grew from two messages to four. Fabric superseded attempt one and completed attempt two on the same job. Both providers returned 404 after cleanup.
+
+The bridge clock reached 88.517 seconds at cleanup. It excludes board setup and final patch checks. The driver verified board completion, applied the patch in a clean disposable checkout, compared the syntax tree of add and twice against the expected implementation and reversed the patch. It did not execute generated code. A single success is not a latency distribution.

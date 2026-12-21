@@ -1,0 +1,12 @@
+{"phase": "a", "input_tokens": 529, "output_tokens": 24, "ms": 46403}
+{"session": "e386662a-e876-466d-bf35-c69b2d350e9b", "messages": 2, "phase": "a", "ms": 48131}
+{"checkpoint": "5ab486eee40aa5697d6e8b0113197e219156a5e5a1ec77dd4a17059e49d2d726", "ms": 48796}
+{"name": "e2b", "deleted": true, "verified404": true, "ms": 54110}
+{"restoredMs": 19933}
+{"historyVerified": true, "ms": 81460}
+{"phase": "b", "input_tokens": 617, "output_tokens": 24, "ms": 84690}
+{"session": "e386662a-e876-466d-bf35-c69b2d350e9b", "messages": 4, "phase": "b", "ms": 86032}
+{"name": "daytona", "deleted": true, "verified404": true, "ms": 88516}
+{"passed": true, "fixture": false, "live": true, "sid": "e386662a-e876-466d-bf35-c69b2d350e9b", "ms": 88517}
+{"job": "01MAD57YGT32HG47B4ZGT52CWF", "attempts": [{"generation": "1", "status": "superseded"}, {"generation": "2", "status": "succeeded"}]}
+{"card": "t_aa0916e6", "patchSyntaxVerified": true, "localSlotOccupied": true}
