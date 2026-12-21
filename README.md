@@ -10,6 +10,8 @@ Tested with [Hermes db230ae](https://github.com/NousResearch/hermes-agent/tree/d
 git clone -b codex/hermes-sprint https://github.com/EfeDurmaz16/hermes-fabric
 cd hermes-fabric
 python scripts/smoke.py
+python scripts/smoke.py --loss
+python scripts/smoke.py --preview-overflow
 python -m unittest discover -s tests
 ```
 
@@ -35,8 +37,17 @@ Replace CARD_ID with a ready card assigned to fabric. Review the card and files.
 ## Boundaries
 
 * Only use trusted repos and prompts. Files and card text can reach the configured worker and model. Screening is a precaution. Never include secrets. Private result folders retain a full plaintext copy of selected files. Remove these when no longer needed.
-* The foreground process renews the claim, polls job status and requests cancellation if the claim is lost. Stale runs cannot complete a replacement run. Inspect remote effects before retrying a blocked card. Cancellation is best effort.
-* Experimental --overflow NODE authorizes paid Capsule capacity and replay. Use only for replay safe work with a configured Fabric overflow node. This path has not been verified live in this plugin.
+* The foreground process renews the claim, streams changes in polled job and agent status for up to 30 minutes and requests cancellation if the claim is lost. Stale runs cannot complete a replacement run. Inspect remote effects before retrying a blocked card. Cancellation is best effort.
+* The [overflow workflow](docs/overflow.md) requires a scoped Fabric plan, explicit model and replay approval. Use only for replay safe work with a configured Fabric overflow node. This path has not been verified live in this plugin.
 * Local checkpoints cover saved text only. Restoring a saved snapshot is tested separately. No automatic mid turn session migration, external side effect replay, continuous log forwarding or stock dispatcher replacement.
 
 [Local setup measurements](docs/comparison.md). MIT license.
+
+
+## Supervisor recovery
+
+If the foreground process dies after submission, wait for Hermes to release the stale claim. With the same profile, authority and checkout, preview and approve the same card again. The plugin reads its private receipt and watches the existing Fabric job. A missing receipt after a submission attempt blocks replay. Check the actual job before taking action. Keep the profile private and on a local filesystem.
+
+The loss smoke test kills the supervisor with SIGKILL after the receipt is saved. It forces lease expiry in a disposable board, reclaims the card and checks that exactly one scripted execution produced the final patch. The daemon and executor survive. The overflow smoke test exercises real Fabric planning with a scripted planner, checks the routed preview and exits before submission.
+
+See [catalog readiness](docs/catalog.md) for installer limitations. The local profile install uses a reviewed checkout.
