@@ -124,6 +124,26 @@ def _patch(root, report, job):
     return "".join(patch)
 
 
+def _finished(call, target, batch, job):
+    try:
+        (outcome,) = call(target, "ps", batch)["outcomes"]
+        return outcome["job"] == job and outcome["state"] in (
+            "cancelled",
+            "failed",
+            "succeeded",
+        )
+    except (
+        RuntimeError,
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        subprocess.SubprocessError,
+    ):
+        # A failed status read must not prevent best effort cancellation.
+        return False
+
+
 def run(
     call: Callable,
     workspace: Path,
@@ -262,14 +282,12 @@ def run(
             delay = min(1.0, delay * 2)
     except BaseException as error:
         try:
-            call(target, "managed", "cancel", job)
-            (final,) = call(target, "ps", batch)["outcomes"]
-            if final["job"] != job or final["state"] not in (
-                "cancelled",
-                "failed",
-                "succeeded",
-            ):
-                error.add_note("Cancellation pending. Inspect the job before retry.")
+            if not _finished(call, target, batch, job):
+                call(target, "managed", "cancel", job)
+                if not _finished(call, target, batch, job):
+                    error.add_note(
+                        "Cancellation pending. Inspect the job before retry."
+                    )
         except (
             RuntimeError,
             OSError,

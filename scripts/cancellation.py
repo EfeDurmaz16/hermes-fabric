@@ -1,8 +1,10 @@
 """Archive an active Hermes card and verify real Fabric cancellation locally."""
 
+import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -15,6 +17,10 @@ def stop(process):
         process.kill()
     process.wait()
 
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--replace", action="store_true")
+replace = parser.parse_args().replace
 
 with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     stack.callback(time.sleep, 0.5)
@@ -39,7 +45,14 @@ case "$1" in
   echo '{"type":"thread.started","thread_id":"trial"}'
   echo partial > hello.txt
   echo $$ >> "__ROOT__/calls"
-  exec sleep 60
+  for i in $(seq 1 600); do
+    if [ -f "__ROOT__/finish" ]; then
+      echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
+      exit 0
+    fi
+    sleep 0.1
+  done
+  exit 1
   ;;
  *) exit 1 ;;
 esac
@@ -121,17 +134,42 @@ esac
 
         assert kb.get_task(conn, card).status == "running"
         assert state() == "running"
-        assert kb.archive_task(conn, card)
+        if replace:
+            # Delay observation until the old job has a genuine successful result.
+            supervisor.send_signal(signal.SIGSTOP)
+            try:
+                old = kb.get_task(conn, card)
+                assert kb.reclaim_task(conn, card)
+                new = kb.claim_task(conn, card, claimer="replacement")
+                assert new and new.current_run_id != old.current_run_id
+                assert kb.complete_task(
+                    conn,
+                    card,
+                    result="replacement result",
+                    expected_run_id=new.current_run_id,
+                )
+                (root / "finish").touch()
+                while state() != "succeeded":
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Late job state {state()}")
+                    time.sleep(0.1)
+            finally:
+                supervisor.send_signal(signal.SIGCONT)
+        else:
+            assert kb.archive_task(conn, card)
         output, _ = supervisor.communicate(timeout=20)
         assert b"ClaimLost" in output, output
         assert supervisor.returncode != 0
         deadline = time.monotonic() + 10
-        while state() != "cancelled":
+        while state() != ("succeeded" if replace else "cancelled"):
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Unexpected Fabric state {state()}")
             time.sleep(0.2)
         task = kb.get_task(conn, card)
-        assert task.status == "archived" and not task.result
+        if replace:
+            assert task.status == "done" and task.result == "replacement result"
+        else:
+            assert task.status == "archived" and not task.result
         assert not list(receipt.parent.rglob("result.patch"))
         assert not run("git", "status", "--short")
         assert len(calls.read_text().splitlines()) == 1
@@ -144,4 +182,7 @@ esac
             if time.monotonic() >= deadline:
                 raise TimeoutError("Harness still alive")
             time.sleep(0.1)
-        print("PASS: archived running card, Fabric cancelled, no result or patch")
+        if replace:
+            print("PASS: late Fabric success rejected, replacement result intact")
+        else:
+            print("PASS: archived running card, Fabric cancelled, no result or patch")

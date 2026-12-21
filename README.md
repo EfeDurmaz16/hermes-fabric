@@ -104,3 +104,7 @@ Only one direct parent can supply changes. Other dependencies still gate readine
 Run `python scripts/activity.py` to exercise the first tool signal. The scripted harness waits for the observer before it can finish. The plugin reads typed activity from the matching primary attempt and prints the first activity once per observed attempt. The elapsed time comes from the runner. It does not measure delivery latency. Polling backs off from 100 ms to one second while state remains stable. Brief intermediate states can be missed. Raw command arguments and model text are not forwarded.
 
 Run `python scripts/burst.py` to test approved overflow and teardown with a local actuator. See [the test boundaries](docs/overflow.md#local-actuator-test).
+
+### Reproduce a late result
+
+Run `python scripts/cancellation.py --replace` on macOS or Linux. The test pauses the supervisor after the first edit, reclaims the real Hermes card, completes a replacement run, then lets the old local Fabric job finish. It checks that the old job still reports success, the replacement result stays on the card and the old run publishes no patch. The harness is scripted. A final status check avoids cancelling a job already observed as terminal. Status lookup and cancellation are separate calls, so a job can still finish between them.

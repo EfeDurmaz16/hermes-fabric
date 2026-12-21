@@ -17,6 +17,22 @@ class WorkerTests(unittest.TestCase):
         call.assert_any_call(Path("."), "managed", "cancel", "j")
 
     @patch.object(worker, "_call")
+    def test_late_success_does_not_cancel_or_publish(self, call):
+        call.side_effect = [
+            {"batch": "b", "jobs": ["j"]},
+            {"outcomes": [{"job": "j", "state": "succeeded"}]},
+        ]
+        with self.assertRaises(InterruptedError):
+            worker.run(
+                call,
+                Path("."),
+                "edit",
+                Mock(side_effect=[None, InterruptedError()]),
+                print,
+            )
+        self.assertEqual([c.args[1] for c in call.call_args_list], ["run", "ps"])
+
+    @patch.object(worker, "_call")
     def test_patch(self, call):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -61,6 +77,7 @@ class WorkerTests(unittest.TestCase):
     def test_timeout(self, call):
         call.side_effect = [
             {"batch": "b", "jobs": ["j"]},
+            {"outcomes": [{"job": "j", "state": "running"}]},
             {},
             {"outcomes": [{"job": "j", "state": "cancelled"}]},
         ]
@@ -147,6 +164,7 @@ class WorkerTests(unittest.TestCase):
             {"outcomes": [{"job": "j", "state": "unknown", "attempt": "a"}]},
             {"job": {"job": "j", "revision": "9", "attempts": [attempt]}},
             {"inspection": {"attempts": [attempt]}},
+            {"outcomes": [{"job": "j", "state": "running"}]},
             {},
             {"outcomes": [{"job": "j", "state": "cancelled"}]},
         ]
