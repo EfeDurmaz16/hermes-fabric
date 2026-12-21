@@ -8,6 +8,9 @@ FILES = (
     "LICENSE",
     "plugin.yaml",
     "__init__.py",
+    "automatic.py",
+    "pool.py",
+    "provider_config.py",
     "board.py",
     "cli.py",
     "discovery.py",
@@ -24,7 +27,8 @@ def stage(target):
     if {path.name for path in root.glob("*.py")} != set(FILES[2:]):
         raise ValueError("Review the runtime module list before packaging")
     target.mkdir(mode=0o700)
-    for name in FILES:
+    (target / "cloud").mkdir()
+    for name in (*FILES, "cloud/guest.py", "cloud/runtime.mjs", "cloud/provider.mjs"):
         source = root / name
         if not source.is_file() or source.is_symlink():
             raise ValueError(f"Invalid runtime file: {name}")

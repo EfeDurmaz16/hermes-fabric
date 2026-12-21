@@ -13,6 +13,16 @@ from .workspace import Workspace
 
 
 def configure(parser):
+    parser.add_argument(
+        "--auto",
+        action="store_true",
+        help="Allow E2B overflow with Daytona recovery for one file",
+    )
+    parser.add_argument(
+        "--connect-providers",
+        action="store_true",
+        help="Save private provider paths for this profile",
+    )
     parser.add_argument("--parent", help="Import a completed direct parent patch")
     parser.add_argument("--file", action="append", default=[])
     parser.add_argument("card", nargs="?")
@@ -36,6 +46,33 @@ def main(args):
     from hermes_cli import kanban_db as kb
     from hermes_cli.kanban_db_connect import connect_closing
 
+    root = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    if args.connect_providers:
+        from .provider_config import save
+
+        if args.card or args.approve or args.auto:
+            raise SystemExit("Connect providers separately from a card")
+        save(root)
+        print("Saved E2B and Daytona paths. No credentials copied or resources opened.")
+        return
+    mode = os.environ.get("HERMES_FABRIC_TEST", "")
+    if args.auto:
+        from .provider_config import load
+
+        if (
+            not args.card
+            or len(args.file) != 1
+            or args.parent
+            or args.overflow
+            or args.fabric_plan
+            or args.fabric_model
+        ):
+            raise SystemExit(
+                "--auto needs one card and one --file without a manual route or parent"
+            )
+        if mode not in ("", "fixture-loss", "fixture-normal", "live-loss"):
+            raise SystemExit("Invalid provider test mode")
+        profile = load(root)
     call = worker.preflight()
     if not args.card:
         for item in worker.discover(call):
@@ -82,6 +119,10 @@ def main(args):
         ]
         if args.parent:
             payload.extend([args.parent, hashlib.sha256(inherited).hexdigest()])
+        if args.auto:
+            payload.extend(
+                ["auto-v1", profile, mode, "gpt-6.2-sol", os.environ.get("CODEX_HOME")]
+            )
         if args.replay_safe:
             payload.append("replay-safe-v1")
         return goal, hashlib.sha256(json.dumps(payload).encode()).hexdigest()
@@ -110,6 +151,14 @@ def main(args):
         )
         goal, digest = describe(card, head)
     if not args.approve:
+        if args.auto:
+            print(
+                "Allow checkpoint replay, up to one E2B and one Daytona sandbox (10 min each), and two Sol turns via ChatGPT on overflow. Local jobs use your configured Codex."
+            )
+            print(
+                "The card and selected file may leave this machine. Only approve isolated edits.",
+                mode,
+            )
         if args.replay_safe:
             print(
                 "Allows checkpoint and replay. Only approve tasks without external effects."
@@ -123,7 +172,9 @@ def main(args):
             )
             print(repr(inherited.decode()))
         print("Files:", repr(args.file or "all tracked files"))
-        print(f"{repo} @ {head}\n{goal!r}\nCapsule overflow: {args.overflow!r}")
+        print(f"{repo} @ {head}\n{goal!r}")
+        if args.overflow:
+            print(f"Capsule overflow: {args.overflow!r}")
         if routed:
             print(
                 f"Model: {args.fabric_model!r}. Routed plan: {routed}. Approving allows paid overflow and checkpoint replay."
@@ -161,18 +212,35 @@ def main(args):
                 if current != head:
                     raise RuntimeError("Source changed")
                 reserve_plan(state.parent, routed, key)
-            patch = worker.run(
-                call,
-                work.path,
-                goal,
-                check,
-                lambda line: print(line, flush=True),
-                overflow=routed,
-                project=repo,
-                replay_safe=args.replay_safe,
-                operation_key=key,
-                journal=lambda submit: submit_once(state, key, submit),
-            )
+            if args.auto:
+                from .automatic import run as auto_run
+
+                patch = auto_run(
+                    call,
+                    work.path,
+                    goal,
+                    check,
+                    lambda line: print(line, flush=True),
+                    profile=profile,
+                    path=args.file[0],
+                    state=state,
+                    key=key,
+                    journal=lambda submit: submit_once(state, key, submit),
+                    mode=mode,
+                )
+            else:
+                patch = worker.run(
+                    call,
+                    work.path,
+                    goal,
+                    check,
+                    lambda line: print(line, flush=True),
+                    overflow=routed,
+                    project=repo,
+                    replay_safe=args.replay_safe,
+                    operation_key=key,
+                    journal=lambda submit: submit_once(state, key, submit),
+                )
             check()
             if not patch.strip():
                 raise RuntimeError("No edits returned")
